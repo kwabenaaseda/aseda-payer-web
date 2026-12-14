@@ -208,6 +208,28 @@ export function PortalApp() {
     return () => { active = false; };
   }, [person, view, token]);
 
+  useEffect(() => {
+    if (!person || view.kind !== 'payment_status') return;
+    if (paymentStatus && !['initiated', 'pending', 'unresolved'].includes(paymentStatus.status)) return;
+    let active = true;
+    let attempts = 0;
+    const timer = setInterval(() => {
+      attempts += 1;
+      if (!active || attempts > 10) {
+        clearInterval(timer);
+        return;
+      }
+      void getPortalPaymentStatus(view.providerReference, token)
+        .then((data) => {
+          if (!active) return;
+          setPaymentStatus(data);
+          if (!['initiated', 'pending', 'unresolved'].includes(data.status)) clearInterval(timer);
+        })
+        .catch(() => { /* manual refresh remains available */ });
+    }, 3000);
+    return () => { active = false; clearInterval(timer); };
+  }, [person, view, token, paymentStatus?.status]);
+
   function clearOrganisationData() {
     setOverview(null);
     setBeneficiaryDetail(null);
@@ -849,7 +871,10 @@ export function PortalApp() {
                 <p className="text-2xl font-bold tabular-nums">{formatMinorUnits(paymentStatus.amountMinor, paymentStatus.currency)}</p>
                 {paymentStatus.status === 'confirmed' ? <div role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900"><p className="font-bold">Payment confirmed</p>{paymentStatus.receipt?.receiptNumber && <p className="mt-1">Receipt {paymentStatus.receipt.receiptNumber} is ready.</p>}</div>
                   : paymentStatus.status === 'failed' ? <div role="status" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-900"><p className="font-bold">Payment was not completed</p><p className="mt-1">No payment was recorded. You can try again from the obligation.</p></div>
-                    : <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-bold">Payment confirmation is pending</p><p className="mt-1">Your organisation’s records update only after Paystack confirms the transaction. Refresh this page to check again.</p></div>}
+                    : paymentStatus.status === 'expired' ? <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-bold">Payment request expired</p><p className="mt-1">This payment session expired before confirmation. Start a new payment from the obligation if you still wish to pay.</p></div>
+                      : paymentStatus.status === 'cancelled' ? <div role="status" className="rounded-xl bg-slate-100 p-4 text-sm text-slate-900"><p className="font-bold">Payment cancelled</p><p className="mt-1">No payment was recorded. You can start a new payment from the obligation.</p></div>
+                        : paymentStatus.status === 'unresolved' ? <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-bold">Payment outcome is still being verified</p><p className="mt-1">Do not start a second payment yet. Refresh this page shortly while we confirm the provider outcome.</p></div>
+                          : <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-bold">Payment confirmation is pending</p><p className="mt-1">Your organisation’s records update only after Paystack confirms the transaction. Refresh this page to check again.</p></div>}
                 {paymentStatus.receipt && <button type="button" onClick={() => { setTransactionDetail(paymentStatus.receipt); setView({ kind: 'transaction_detail', paymentId: paymentStatus.receipt!.id }); }} className="rounded-xl border border-[var(--line)] px-4 py-2.5 text-sm font-semibold text-[var(--primary)]">View receipt</button>}
               </> : <p className="text-sm text-[var(--soft-ink)]">Loading payment status…</p>}
               <button type="button" disabled={loading} onClick={() => void refreshPaymentStatus(view.providerReference)} className="rounded-xl bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{loading ? 'Refreshing…' : 'Refresh status'}</button>

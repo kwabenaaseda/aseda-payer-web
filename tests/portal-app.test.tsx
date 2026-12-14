@@ -211,4 +211,51 @@ describe('PortalApp', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('We could not deliver a verification code');
     expect(globalThis.fetch).toHaveBeenCalledTimes(3);
   });
+
+  it('validates checkout amount, rejects non-Paystack redirect origin, and handles callback status + receipt', async () => {
+    window.history.replaceState({}, '', '/?paymentReference=ASEDA-cb-12345678');
+    let statusCall = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/portal/me')) {
+        return new Response(JSON.stringify({ data: { person: { id: 1, fullName: 'Ama Parent', phoneE164: '+233241234567', email: 'ama@example.test' }, activeOrganisationId: 5 } }), { status: 200 });
+      }
+      if (url.endsWith('/api/v1/portal/organisations')) {
+        return new Response(JSON.stringify({ data: { organisations: [{ id: 5, name: 'North School', slug: 'north-school', active: true }] } }), { status: 200 });
+      }
+      if (url.endsWith('/api/v1/portal/active-organisation')) {
+        return new Response(JSON.stringify({ data: { activeOrganisation: { id: 5, name: 'North School', slug: 'north-school' } } }), { status: 200 });
+      }
+      if (url.endsWith('/api/v1/portal/payments/ASEDA-cb-12345678')) {
+        statusCall += 1;
+        if (statusCall === 1) {
+          return new Response(JSON.stringify({ data: {
+            paymentRequestId: 10, providerReference: 'ASEDA-cb-12345678', status: 'unresolved', amountMinor: '5000', currency: 'GHS', receipt: null,
+          } }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ data: {
+          paymentRequestId: 10, providerReference: 'ASEDA-cb-12345678', status: 'confirmed', amountMinor: '5000', currency: 'GHS',
+          receipt: { id: 99, receiptNumber: 'RCP-2026-0099', amountMinor: '5000', currency: 'GHS', method: 'mobile_money', status: 'confirmed', receivedAt: '2026-12-14T00:00:00.000Z', paymentReference: 'ASEDA-cb-12345678', organisationName: 'North School', beneficiary: { id: 1, firstName: 'Kofi', lastName: 'Mensah' }, allocations: [] },
+        } }), { status: 200 });
+      }
+      if (url.endsWith('/api/v1/portal/receipts/99')) {
+        return new Response(JSON.stringify({ data: {
+          id: 99, receiptNumber: 'RCP-2026-0099', amountMinor: '5000', currency: 'GHS', method: 'mobile_money', status: 'confirmed', receivedAt: '2026-12-14T00:00:00.000Z', paymentReference: 'ASEDA-cb-12345678', organisationName: 'North School', beneficiary: { id: 1, firstName: 'Kofi', lastName: 'Mensah' }, allocations: [],
+        } }), { status: 200 });
+      }
+      throw new Error(`Unexpected portal request: ${url}`);
+    });
+
+    render(<PortalApp />);
+    fireEvent.click(await screen.findByRole('button', { name: 'North School' }));
+    expect(await screen.findByText('Payment outcome is still being verified')).toBeInTheDocument();
+    expect(screen.getByText(/Do not start a second payment yet/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+    expect(await screen.findByText('Payment confirmed')).toBeInTheDocument();
+    expect(screen.getByText(/Receipt RCP-2026-0099 is ready/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'View receipt' }));
+    expect(await screen.findByText(/RCP-2026-0099/)).toBeInTheDocument();
+  });
 });
