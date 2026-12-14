@@ -1,0 +1,241 @@
+export class PortalApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+
+async function portalRequest<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers,
+    credentials: 'include',
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    const code = payload?.error?.code ?? 'REQUEST_FAILED';
+    const message = payload?.error?.message ?? 'Unable to complete request.';
+    throw new PortalApiError(response.status, code, message);
+  }
+  return (payload?.data ?? payload) as T;
+}
+
+export type PortalPerson = {
+  id: number;
+  phoneE164: string;
+  displayName: string | null;
+};
+
+export type OtpDeliveryChannel = 'email' | 'sms' | 'whatsapp' | 'local';
+
+export type PortalOrganisation = {
+  organisationId: number;
+  name: string;
+};
+
+export type CurrencyAmount = {
+  currency: string;
+  amountMinor: string;
+};
+
+export type PortalOverview = {
+  beneficiaryCount: number;
+  outstandingByCurrency: CurrencyAmount[];
+  overdueByCurrency: CurrencyAmount[];
+  beneficiaries: Array<{
+    beneficiaryId: number;
+    firstName: string;
+    lastName: string;
+    externalReference: string | null;
+    organisationId: number;
+    organisationName: string;
+    accessRoles: string[];
+    accessProfile: 'primary_financial' | 'secondary_balance_and_obligations';
+    overdueCount: number;
+    outstandingByCurrency: CurrencyAmount[];
+  }>;
+  recentTransactions: PortalTransaction[];
+};
+
+export type PortalObligation = {
+  id: number;
+  feeNameSnapshot: string;
+  periodLabel: string;
+  dueDate: string | null;
+  isOverdue: boolean;
+  dueState: 'overdue' | 'due_today' | 'upcoming' | 'no_due_date';
+  currency: string;
+  originalAmountMinor: string;
+  dueMinor: string;
+  paidMinor?: string;
+  outstandingMinor: string;
+  status: 'outstanding' | 'partially_paid' | 'settled' | 'cancelled';
+};
+
+export type PortalBeneficiaryDetail = {
+  beneficiary: {
+    id: number;
+    firstName: string;
+    lastName: string;
+    externalReference: string | null;
+    organisationId: number;
+    organisationName: string;
+    organisationTimezone: string;
+    accessProfile: 'primary_financial' | 'secondary_balance_and_obligations';
+  };
+  outstandingByCurrency: CurrencyAmount[];
+  obligations: PortalObligation[];
+  recentTransactions: PortalTransaction[];
+};
+
+export type PortalObligationDetail = PortalObligation & {
+  beneficiary: { id: number; firstName: string; lastName: string };
+  organisationName: string;
+  accessProfile: 'primary_financial' | 'secondary_balance_and_obligations';
+  adjustments: Array<{ id: number; amountDeltaMinor: string; reason: string; createdAt: string }>;
+  allocations: Array<{ id: number; paymentId: number; amountMinor: string; createdAt: string }>;
+};
+
+export type PortalTransaction = {
+  id: number;
+  amountMinor: string;
+  currency: string;
+  method: string;
+  status: string;
+  receivedAt: string;
+  receiptNumber: string | null;
+  beneficiary: { id: number; firstName: string; lastName: string };
+};
+
+export type PortalTransactionDetail = PortalTransaction & {
+  organisationName: string;
+  paymentReference: string | null;
+  receiptIssuedAt: string | null;
+  allocations: Array<{ id: number; obligationId: number; feeNameSnapshot: string; amountMinor: string }>;
+};
+
+export type PortalCheckoutResult = {
+  paymentRequestId: number;
+  attemptId: number;
+  providerReference: string;
+  status: string;
+  checkoutUrl?: string;
+  replayed?: boolean;
+};
+
+export type PortalPaymentStatus = {
+  providerReference: string;
+  status: 'initiated' | 'pending' | 'unresolved' | 'confirmed' | 'failed' | 'expired' | 'cancelled';
+  attemptStatus: string;
+  amountMinor: string;
+  currency: string;
+  paymentId: number | null;
+  safeFailureCode: string | null;
+  receipt: PortalTransactionDetail | null;
+};
+
+export type PortalAccessRelationship = {
+  id: number;
+  accessRole: 'payer' | 'beneficiary';
+  grantMethod: string;
+  status: 'pending' | 'active' | 'suspended' | 'revoked';
+  createdAt: string;
+  revokedAt: string | null;
+  beneficiary: { id: number; firstName: string; lastName: string; externalReference: string | null };
+  organisation: { id: number; name: string };
+};
+
+export function getOtpDeliveryChannels() {
+  return portalRequest<{ channels: OtpDeliveryChannel[] }>('/api/v1/portal/auth/channels');
+}
+
+export function requestOtp(phone: string, channel: OtpDeliveryChannel) {
+  return portalRequest<{ challengeId: number; phoneE164: string; expiresAt: string; resendAvailableAt: string }>(
+    '/api/v1/portal/auth/otp/request',
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, channel }) },
+  );
+}
+
+export function getLocalOtp(challengeId: number) {
+  if (process.env.NODE_ENV !== 'development' || process.env.NEXT_PUBLIC_PAYER_OTP_TEST_MODE !== 'true') {
+    return Promise.reject(new Error('Local OTP outbox is not enabled.'));
+  }
+  return portalRequest<{ code: string }>(`/api/v1/portal/dev/outbox/otp/${challengeId}`);
+}
+
+export function verifyOtp(challengeId: number, code: string) {
+  return portalRequest<{ person: PortalPerson; sessionExpiresAt: string; sessionToken: string }>(
+    '/api/v1/portal/auth/otp/verify',
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ challengeId, code }) },
+  );
+}
+
+export function logoutPortal(token?: string) {
+  return portalRequest<{ loggedOut: boolean }>('/api/v1/portal/auth/logout', { method: 'POST' }, token);
+}
+
+export function getPortalMe(token?: string) {
+  return portalRequest<{ person: PortalPerson; activeOrganisationId: number | null }>('/api/v1/portal/me', {}, token);
+}
+
+export function getPortalOrganisations(token?: string) {
+  return portalRequest<{ organisations: PortalOrganisation[] }>('/api/v1/portal/organisations', {}, token);
+}
+
+export function setPortalActiveOrganisation(organisationId: number, token?: string) {
+  return portalRequest<{ activeOrganisationId: number }>('/api/v1/portal/active-organisation', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ organisationId }),
+  }, token);
+}
+
+export function getPortalOverview(token?: string) {
+  return portalRequest<PortalOverview>('/api/v1/portal/overview', {}, token);
+}
+
+export function getPortalBeneficiary(beneficiaryId: number, token?: string) {
+  return portalRequest<PortalBeneficiaryDetail>(`/api/v1/portal/beneficiaries/${beneficiaryId}`, {}, token);
+}
+
+export function getPortalObligation(obligationId: number, token?: string) {
+  return portalRequest<PortalObligationDetail>(`/api/v1/portal/obligations/${obligationId}`, {}, token);
+}
+
+export function initiatePortalCheckout(input: { obligationId: number; amountMinor: string; idempotencyKey: string }, token?: string) {
+  return portalRequest<PortalCheckoutResult>('/api/v1/portal/payments/checkout', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+  }, token);
+}
+
+export function getPortalPaymentStatus(providerReference: string, token?: string) {
+  return portalRequest<PortalPaymentStatus>(`/api/v1/portal/payments/${encodeURIComponent(providerReference)}`, {}, token);
+}
+
+export function listPortalTransactions(params: { beneficiaryId?: number; limit?: number; offset?: number } = {}, token?: string) {
+  const qs = new URLSearchParams();
+  if (params.beneficiaryId) qs.set('beneficiaryId', String(params.beneficiaryId));
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.offset !== undefined) qs.set('offset', String(params.offset));
+  const query = qs.toString();
+  return portalRequest<{ items: PortalTransaction[]; total: number }>(`/api/v1/portal/transactions${query ? `?${query}` : ''}`, {}, token);
+}
+
+export function getPortalTransaction(paymentId: number, token?: string) {
+  return portalRequest<PortalTransactionDetail>(`/api/v1/portal/transactions/${paymentId}`, {}, token);
+}
+
+export function getPortalReceipt(paymentId: number, token?: string) {
+  return portalRequest<PortalTransactionDetail>(`/api/v1/portal/receipts/${paymentId}`, {}, token);
+}
+
+export function listPortalAccess(token?: string) {
+  return portalRequest<PortalAccessRelationship[]>('/api/v1/portal/access', {}, token);
+}
