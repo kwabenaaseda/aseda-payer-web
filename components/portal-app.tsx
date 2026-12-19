@@ -73,6 +73,17 @@ function inputToMinor(value: string): string | null {
   return (BigInt(match[1]!) * 100n + BigInt(fraction || '0')).toString();
 }
 
+/** Temporary Test Mode platform fee: 2% (200 basis points), GHS, integer pesewas, deterministic rounding down. */
+const PLATFORM_FEE_BASIS_POINTS = 200n;
+
+function calculatePlatformFee(amountMinor: string): string {
+  return (BigInt(amountMinor) * PLATFORM_FEE_BASIS_POINTS / 10000n).toString();
+}
+
+function formatMinorUnitsWithFee(amountMinor: string, currency: string) {
+  return formatMinorUnits(amountMinor, currency);
+}
+
 export function PortalApp() {
   const [view, setView] = useState<PortalView>({ kind: 'auth_phone' });
   const [person, setPerson] = useState<PortalPerson | null>(null);
@@ -850,10 +861,18 @@ export function PortalApp() {
               <p className="mt-2 text-sm text-[var(--soft-ink)]">{view.obligation.feeNameSnapshot} · {view.obligation.organisationName}</p>
               <p className="mt-1 text-sm text-[var(--soft-ink)]">{view.obligation.beneficiary.firstName} {view.obligation.beneficiary.lastName} · {view.obligation.periodLabel}</p>
               <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-[var(--line)] pt-4 text-sm"><div><dt className="text-[var(--soft-ink)]">Outstanding</dt><dd className="font-bold tabular-nums">{formatMinorUnits(view.obligation.outstandingMinor, view.obligation.currency)}</dd></div><div><dt className="text-[var(--soft-ink)]">Due date</dt><dd className="font-bold">{formatCalendarDate(view.obligation.dueDate)}</dd></div></dl>
+              {checkoutAmount && inputToMinor(checkoutAmount) && (
+                <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-[var(--line)] pt-4 text-sm">
+                  <div><dt className="text-[var(--soft-ink)]">Payment amount</dt><dd className="font-bold tabular-nums">{formatMinorUnits(inputToMinor(checkoutAmount)!, view.obligation.currency)}</dd></div>
+                  <div><dt className="text-[var(--soft-ink)]">Platform fee (2%, GHS)</dt><dd className="font-bold tabular-nums text-[#0b1c30]">{formatMinorUnits(calculatePlatformFee(inputToMinor(checkoutAmount)!), view.obligation.currency)}</dd></div>
+                  <div className="col-span-2"><dt className="text-[var(--soft-ink)]">Total payable</dt><dd className="font-bold tabular-nums text-[#0b1c30]">{formatMinorUnits((BigInt(inputToMinor(checkoutAmount)!) + BigInt(calculatePlatformFee(inputToMinor(checkoutAmount)!))).toString(), view.obligation.currency)}</dd></div>
+                </dl>
+              )}
               <label className="mt-4 block text-sm font-semibold text-[var(--ink)]">Payment amount ({view.obligation.currency})
                 <input type="number" inputMode="decimal" min="0.01" step="0.01" max={minorToInput(view.obligation.outstandingMinor)} value={checkoutAmount} onChange={(event) => setCheckoutAmount(event.target.value)} className="mt-1.5 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2.5 text-[var(--ink)]" />
               </label>
               <p className="mt-2 text-sm text-[var(--soft-ink)]">Pay securely with Mobile Money through Paystack. A partial amount is allowed when it does not exceed the outstanding balance.</p>
+              <p className="mt-2 text-xs text-[var(--soft-ink)]">Platform fee is calculated by Aseda backend at checkout. The preview above uses the temporary Test Mode rate of 2% in GHS.</p>
               <p className="mt-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">This local checkout uses Paystack Test Mode. It will not charge real funds.</p>
               {checkoutError && <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{checkoutError}</p>}
               <button type="button" disabled={checkoutBusy} onClick={() => void handleInitiateCheckout(view.obligation)} className="mt-4 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">{checkoutBusy ? 'Connecting to Paystack…' : 'Continue to Mobile Money'}</button>
