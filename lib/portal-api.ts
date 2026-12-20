@@ -128,6 +128,22 @@ export type PortalCheckoutResult = {
   status: string;
   checkoutUrl?: string;
   replayed?: boolean;
+  /** Gross amount the payer is charged. */
+  amountMinor: string;
+  currency: string;
+  /** Obligation principal the payer is paying towards. */
+  principalAmountMinor: string;
+  /** Payer contribution (2% of principal), rounded down. */
+  payerContributionMinor: string;
+  /** Organisation contribution (2% of principal), not shown to the payer as income. */
+  organisationContributionMinor: string;
+  /** Organisation net receipt after its contribution. */
+  organisationNetMinor: string;
+  /** Payer + organisation contributions. */
+  platformGrossMinor: string;
+  grossChargeAmountMinor: string;
+  obligationAmountMinor: string;
+  platformFeeMinor: string;
 };
 
 export type PortalPaymentStatus = {

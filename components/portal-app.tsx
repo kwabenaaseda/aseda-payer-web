@@ -73,15 +73,11 @@ function inputToMinor(value: string): string | null {
   return (BigInt(match[1]!) * 100n + BigInt(fraction || '0')).toString();
 }
 
-/** Temporary Test Mode platform fee: 2% (200 basis points), GHS, integer pesewas, deterministic rounding down. */
+/** Payer contribution: 2% (200 basis points) of principal, GHS, integer pesewas, deterministic rounding down. */
 const PLATFORM_FEE_BASIS_POINTS = 200n;
 
-function calculatePlatformFee(amountMinor: string): string {
+function calculatePayerContribution(amountMinor: string): string {
   return (BigInt(amountMinor) * PLATFORM_FEE_BASIS_POINTS / 10000n).toString();
-}
-
-function formatMinorUnitsWithFee(amountMinor: string, currency: string) {
-  return formatMinorUnits(amountMinor, currency);
 }
 
 export function PortalApp() {
@@ -393,19 +389,25 @@ export function PortalApp() {
   }
 
   async function handleInitiateCheckout(obligation: PortalObligationDetail) {
-    const amountMinor = inputToMinor(checkoutAmount);
-    if (!amountMinor || BigInt(amountMinor) <= 0n || BigInt(amountMinor) > BigInt(obligation.outstandingMinor)) {
+    const rawAmount = checkoutAmount ?? '';
+    const principalMinor = inputToMinor(rawAmount);
+    if (!principalMinor || BigInt(principalMinor) <= 0n || BigInt(principalMinor) > BigInt(obligation.outstandingMinor)) {
       setCheckoutError('Enter an amount greater than zero and no more than the outstanding balance.');
       return;
     }
+    const payerContributionMinor = calculatePayerContribution(principalMinor.toString());
+    const totalPayableMinor = (BigInt(principalMinor) + BigInt(payerContributionMinor)).toString();
     setCheckoutBusy(true);
     setCheckoutError('');
     try {
       const checkout = await initiatePortalCheckout({
         obligationId: obligation.id,
-        amountMinor,
+        amountMinor: principalMinor,
         idempotencyKey: `payer-${person?.id}-${crypto.randomUUID()}`,
       }, token);
+      if (checkout.principalAmountMinor !== principalMinor || checkout.grossChargeAmountMinor !== totalPayableMinor) {
+        throw new Error('The payment amount could not be verified. Refresh and try again.');
+      }
       if (!/^ASEDA-[A-Za-z0-9-]{8,190}$/.test(checkout.providerReference)) throw new Error('The payment reference could not be verified.');
       if (!checkout.checkoutUrl) {
         setView({ kind: 'payment_status', providerReference: checkout.providerReference });
@@ -862,17 +864,17 @@ export function PortalApp() {
               <p className="mt-1 text-sm text-[var(--soft-ink)]">{view.obligation.beneficiary.firstName} {view.obligation.beneficiary.lastName} · {view.obligation.periodLabel}</p>
               <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-[var(--line)] pt-4 text-sm"><div><dt className="text-[var(--soft-ink)]">Outstanding</dt><dd className="font-bold tabular-nums">{formatMinorUnits(view.obligation.outstandingMinor, view.obligation.currency)}</dd></div><div><dt className="text-[var(--soft-ink)]">Due date</dt><dd className="font-bold">{formatCalendarDate(view.obligation.dueDate)}</dd></div></dl>
               {checkoutAmount && inputToMinor(checkoutAmount) && (
-                <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-[var(--line)] pt-4 text-sm">
-                  <div><dt className="text-[var(--soft-ink)]">Payment amount</dt><dd className="font-bold tabular-nums">{formatMinorUnits(inputToMinor(checkoutAmount)!, view.obligation.currency)}</dd></div>
-                  <div><dt className="text-[var(--soft-ink)]">Platform fee (2%, GHS)</dt><dd className="font-bold tabular-nums text-[#0b1c30]">{formatMinorUnits(calculatePlatformFee(inputToMinor(checkoutAmount)!), view.obligation.currency)}</dd></div>
-                  <div className="col-span-2"><dt className="text-[var(--soft-ink)]">Total payable</dt><dd className="font-bold tabular-nums text-[#0b1c30]">{formatMinorUnits((BigInt(inputToMinor(checkoutAmount)!) + BigInt(calculatePlatformFee(inputToMinor(checkoutAmount)!))).toString(), view.obligation.currency)}</dd></div>
+                <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-[var(--line)] pt-4 text-sm sm:grid-cols-3">
+                  <div><dt className="text-[var(--soft-ink)]">Outstanding</dt><dd className="font-bold tabular-nums">{formatMinorUnits(view.obligation.outstandingMinor, view.obligation.currency)}</dd></div>
+                  <div><dt className="text-[var(--soft-ink)]">Amount towards obligation</dt><dd className="font-bold tabular-nums">{formatMinorUnits(inputToMinor(checkoutAmount)!, view.obligation.currency)}</dd></div>
+                  <div><dt className="text-[var(--soft-ink)]">Payer contribution (2%)</dt><dd className="font-bold tabular-nums">{formatMinorUnits(calculatePayerContribution(inputToMinor(checkoutAmount)!), view.obligation.currency)}</dd></div>
+                  <div className="col-span-2 sm:col-span-3"><dt className="text-[var(--soft-ink)]">Total payable</dt><dd className="font-bold tabular-nums text-[#0b1c30]">{formatMinorUnits((BigInt(inputToMinor(checkoutAmount)!) + BigInt(calculatePayerContribution(inputToMinor(checkoutAmount)!))).toString(), view.obligation.currency)}</dd></div>
                 </dl>
               )}
-              <label className="mt-4 block text-sm font-semibold text-[var(--ink)]">Payment amount ({view.obligation.currency})
+              <label className="mt-4 block text-sm font-semibold text-[var(--ink)]">Amount towards obligation ({view.obligation.currency})
                 <input type="number" inputMode="decimal" min="0.01" step="0.01" max={minorToInput(view.obligation.outstandingMinor)} value={checkoutAmount} onChange={(event) => setCheckoutAmount(event.target.value)} className="mt-1.5 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2.5 text-[var(--ink)]" />
               </label>
-              <p className="mt-2 text-sm text-[var(--soft-ink)]">Pay securely with Mobile Money through Paystack. A partial amount is allowed when it does not exceed the outstanding balance.</p>
-              <p className="mt-2 text-xs text-[var(--soft-ink)]">Platform fee is calculated by Aseda backend at checkout. The preview above uses the temporary Test Mode rate of 2% in GHS.</p>
+              <p className="mt-2 text-sm text-[var(--soft-ink)]">Enter the principal amount towards the obligation. A 2% payer contribution is added to calculate the total payable. The organisation’s separate contribution is not shown as payer income. A partial amount is allowed when it does not exceed the outstanding balance.</p>
               <p className="mt-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">This local checkout uses Paystack Test Mode. It will not charge real funds.</p>
               {checkoutError && <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{checkoutError}</p>}
               <button type="button" disabled={checkoutBusy} onClick={() => void handleInitiateCheckout(view.obligation)} className="mt-4 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">{checkoutBusy ? 'Connecting to Paystack…' : 'Continue to Mobile Money'}</button>
@@ -894,6 +896,17 @@ export function PortalApp() {
                       : paymentStatus.status === 'cancelled' ? <div role="status" className="rounded-xl bg-slate-100 p-4 text-sm text-slate-900"><p className="font-bold">Payment cancelled</p><p className="mt-1">No payment was recorded. You can start a new payment from the obligation.</p></div>
                         : paymentStatus.status === 'unresolved' ? <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-bold">Payment outcome is still being verified</p><p className="mt-1">Do not start a second payment yet. Refresh this page shortly while we confirm the provider outcome.</p></div>
                           : <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-bold">Payment confirmation is pending</p><p className="mt-1">Your organisation’s records update only after Paystack confirms the transaction. Refresh this page to check again.</p></div>}
+                {(paymentStatus.status === 'pending' || paymentStatus.status === 'unresolved' || paymentStatus.status === 'initiated') && (
+                  <details className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--surface-low)] p-4 text-sm">
+                    <summary className="cursor-pointer font-semibold text-[var(--ink)]">Help with this payment</summary>
+                    <div className="mt-2 space-y-2 text-[var(--soft-ink)]">
+                      <p>This amount is the gross payment. It may include a platform fee; the organisation’s obligation is reduced by the principal portion.</p>
+                      <p>Pending or unresolved means we are still waiting for a definitive provider outcome. Do not begin another payment for this obligation yet.</p>
+                      <p>Refresh this page shortly. If it stays unresolved, contact the organisation that issued the obligation and include this reference and the time you tried.</p>
+                      <p>Do not pay twice, and do not treat a screenshot or redirect as proof of payment.</p>
+                    </div>
+                  </details>
+                )}
                 {paymentStatus.receipt && <button type="button" onClick={() => { setTransactionDetail(paymentStatus.receipt); setView({ kind: 'transaction_detail', paymentId: paymentStatus.receipt!.id }); }} className="rounded-xl border border-[var(--line)] px-4 py-2.5 text-sm font-semibold text-[var(--primary)]">View receipt</button>}
               </> : <p className="text-sm text-[var(--soft-ink)]">Loading payment status…</p>}
               <button type="button" disabled={loading} onClick={() => void refreshPaymentStatus(view.providerReference)} className="rounded-xl bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{loading ? 'Refreshing…' : 'Refresh status'}</button>

@@ -212,6 +212,78 @@ describe('PortalApp', () => {
     expect(globalThis.fetch).toHaveBeenCalledTimes(3);
   });
 
+  it('sends the gross charge (obligation + 2% platform fee) to checkout', async () => {
+    const checkoutRequests: Array<{ obligationId: number; amountMinor: string; idempotencyKey: string }> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/portal/me')) {
+        if (!new Headers(init?.headers).has('Authorization')) {
+          return new Response(JSON.stringify({ error: { code: 'PORTAL_UNAUTHENTICATED', message: 'Authentication is required' } }), { status: 401 });
+        }
+        return new Response(JSON.stringify({ data: { person: { id: 7, phoneE164: '+233241234567', displayName: null }, activeOrganisationId: null } }), { status: 200 });
+      }
+      if (url.endsWith('/api/v1/portal/auth/channels')) return new Response(JSON.stringify({ data: { channels: ['email'] } }), { status: 200 });
+      if (url.endsWith('/api/v1/portal/auth/otp/request')) return new Response(JSON.stringify({ data: { challengeId: 40, phoneE164: '+233241234567', expiresAt: '2026-12-19T12:10:00.000Z', resendAvailableAt: '2026-12-19T12:01:00.000Z' } }), { status: 200 });
+      if (url.endsWith('/api/v1/portal/auth/otp/verify')) return new Response(JSON.stringify({ data: { person: { id: 7, phoneE164: '+233241234567', displayName: null }, sessionExpiresAt: '2026-12-19T13:00:00.000Z', sessionToken: 'fee-session-token' } }), { status: 200 });
+      if (url.endsWith('/api/v1/portal/organisations')) return new Response(JSON.stringify({ data: { organisations: [{ organisationId: 5, name: 'North School' }] } }), { status: 200 });
+      if (url.endsWith('/api/v1/portal/active-organisation')) return new Response(JSON.stringify({ data: { activeOrganisationId: 5 } }), { status: 200 });
+      if (url.endsWith('/api/v1/portal/overview')) return new Response(JSON.stringify({ data: {
+        beneficiaryCount: 1,
+        outstandingByCurrency: [{ currency: 'GHS', amountMinor: '5000' }],
+        overdueByCurrency: [],
+        beneficiaries: [{ beneficiaryId: 7, firstName: 'Ama', lastName: 'Mensah', externalReference: null, organisationId: 5, organisationName: 'North School', accessRoles: ['payer'], accessProfile: 'primary_financial', overdueCount: 0, outstandingByCurrency: [{ currency: 'GHS', amountMinor: '5000' }] }],
+        recentTransactions: [],
+      } }), { status: 200 });
+      if (url.endsWith('/api/v1/portal/beneficiaries/7')) return new Response(JSON.stringify({ data: {
+        beneficiary: { id: 7, firstName: 'Ama', lastName: 'Mensah', externalReference: null, organisationId: 5, organisationName: 'North School', organisationTimezone: 'Africa/Accra', accessProfile: 'primary_financial' },
+        outstandingByCurrency: [{ currency: 'GHS', amountMinor: '5000' }],
+        obligations: [{ id: 9, feeNameSnapshot: 'Term fee', periodLabel: 'Term 1', dueDate: '2026-12-31', isOverdue: false, dueState: 'upcoming', currency: 'GHS', originalAmountMinor: '5000', dueMinor: '5000', outstandingMinor: '5000', status: 'outstanding' }],
+        recentTransactions: [],
+      } }), { status: 200 });
+      if (url.endsWith('/api/v1/portal/obligations/9')) return new Response(JSON.stringify({ data: {
+        id: 9, feeNameSnapshot: 'Term fee', periodLabel: 'Term 1', dueDate: '2026-12-31', isOverdue: false, dueState: 'upcoming', currency: 'GHS', originalAmountMinor: '5000', dueMinor: '5000', outstandingMinor: '5000', status: 'outstanding',
+        beneficiary: { id: 7, firstName: 'Ama', lastName: 'Mensah' }, organisationName: 'North School', accessProfile: 'primary_financial', adjustments: [], allocations: [],
+      } }), { status: 200 });
+      if (url.endsWith('/api/v1/portal/payments/checkout')) {
+        checkoutRequests.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ data: {
+          paymentRequestId: 10, attemptId: 11, providerReference: 'ASEDA-test-123456', status: 'pending',
+          obligationAmountMinor: '5000', platformFeeMinor: '100', grossChargeAmountMinor: '5100',
+        } }), { status: 200 });
+      }
+      if (url.endsWith('/api/v1/portal/payments/ASEDA-test-123456')) return new Response(JSON.stringify({ data: {
+        providerReference: 'ASEDA-test-123456', status: 'pending', attemptStatus: 'pending', amountMinor: '5100', currency: 'GHS',
+        paymentId: null, safeFailureCode: null, receipt: null,
+      } }), { status: 200 });
+      throw new Error(`Unexpected portal request: ${url}`);
+    });
+
+    render(<PortalApp />);
+    await screen.findByRole('heading', { name: 'Sign in with your phone' });
+    fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: '+233241234567' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Email me a verification code' }));
+    await screen.findByRole('heading', { name: 'Enter verification code' });
+    fireEvent.change(screen.getByLabelText('6-digit code'), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify and continue' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'North School' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Ama Mensah/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Term fee/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Review payment' }));
+
+    const amountInput = screen.getByLabelText(/Payment amount \(GHS\)/) as HTMLInputElement;
+    expect(amountInput.value).toBe('50.00');
+    expect(screen.queryByText(/Platform fee/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText('GHS 50.00').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('GHS 51.00')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Mobile Money' }));
+    await waitFor(() => expect(checkoutRequests).toHaveLength(1));
+    expect(checkoutRequests[0].amountMinor).toBe('5100');
+    expect(await screen.findByRole('heading', { name: 'Payment status' })).toBeInTheDocument();
+  });
+
   it('validates checkout amount, rejects non-Paystack redirect origin, and handles callback status + receipt', async () => {
     window.history.replaceState({}, '', '/?paymentReference=ASEDA-cb-12345678');
     let statusCall = 0;
