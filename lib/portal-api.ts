@@ -148,6 +148,8 @@ export type PortalCheckoutResult = {
 
 export type PortalPaymentStatus = {
   providerReference: string;
+  attemptId: number;
+  organisationId: number;
   status: 'initiated' | 'pending' | 'unresolved' | 'confirmed' | 'failed' | 'expired' | 'cancelled';
   attemptStatus: string;
   amountMinor: string;
@@ -233,6 +235,14 @@ export function initiatePortalCheckout(input: { obligationId: number; amountMino
 
 export function getPortalPaymentStatus(providerReference: string, token?: string) {
   return portalRequest<PortalPaymentStatus>(`/api/v1/portal/payments/${encodeURIComponent(providerReference)}`, {}, token);
+}
+
+export function resolvePortalPaymentAttempt(attemptId: number, fields: { action: 'mark_failed' | 'retry'; reason: string; idempotencyKey?: string }, token?: string) {
+  return portalRequest<{ attemptId: number; paymentRequestId: number; status: string; action: 'mark_failed' | 'retry'; changed: boolean }>(`/api/v1/portal/payments/attempts/${attemptId}/resolve`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(fields),
+  }, token);
 }
 
 export function listPortalTransactions(params: { beneficiaryId?: number; limit?: number; offset?: number } = {}, token?: string) {

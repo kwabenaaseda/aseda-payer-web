@@ -212,7 +212,7 @@ describe('PortalApp', () => {
     expect(globalThis.fetch).toHaveBeenCalledTimes(3);
   });
 
-  it('sends the gross charge (obligation + 2% platform fee) to checkout', async () => {
+  it('sends the obligation principal to checkout and the 2% payer contribution reaches the GHS 51.00 gross charge', async () => {
     const checkoutRequests: Array<{ obligationId: number; amountMinor: string; idempotencyKey: string }> = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
@@ -248,7 +248,7 @@ describe('PortalApp', () => {
         checkoutRequests.push(JSON.parse(String(init?.body)));
         return new Response(JSON.stringify({ data: {
           paymentRequestId: 10, attemptId: 11, providerReference: 'ASEDA-test-123456', status: 'pending',
-          obligationAmountMinor: '5000', platformFeeMinor: '100', grossChargeAmountMinor: '5100',
+          obligationAmountMinor: '5000', principalAmountMinor: '5000', payerContributionMinor: '100', platformFeeMinor: '100', grossChargeAmountMinor: '5100',
         } }), { status: 200 });
       }
       if (url.endsWith('/api/v1/portal/payments/ASEDA-test-123456')) return new Response(JSON.stringify({ data: {
@@ -272,15 +272,18 @@ describe('PortalApp', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Term fee/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Review payment' }));
 
-    const amountInput = screen.getByLabelText(/Payment amount \(GHS\)/) as HTMLInputElement;
+    const amountInput = screen.getByLabelText(/Amount towards obligation \(GHS\)/) as HTMLInputElement;
     expect(amountInput.value).toBe('50.00');
     expect(screen.queryByText(/Platform fee/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Payer contribution/)).toBeInTheDocument();
     expect(screen.getAllByText('GHS 50.00').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('GHS 51.00')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue to Mobile Money' }));
     await waitFor(() => expect(checkoutRequests).toHaveLength(1));
-    expect(checkoutRequests[0].amountMinor).toBe('5100');
+    // The frontend sends the obligation principal; the backend adds the 2%
+    // payer contribution to reach the gross charge (see platform-fee.ts).
+    expect(checkoutRequests[0].amountMinor).toBe('5000');
     expect(await screen.findByRole('heading', { name: 'Payment status' })).toBeInTheDocument();
   });
 

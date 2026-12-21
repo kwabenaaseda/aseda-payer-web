@@ -17,6 +17,7 @@ import {
 import {
   getPortalBeneficiary,
   getPortalPaymentStatus,
+  resolvePortalPaymentAttempt,
   getPortalMe,
   getPortalOrganisations,
   getOtpDeliveryChannels,
@@ -80,6 +81,43 @@ function calculatePayerContribution(amountMinor: string): string {
   return (BigInt(amountMinor) * PLATFORM_FEE_BASIS_POINTS / 10000n).toString();
 }
 
+function PaymentResolveCard({
+  status,
+  action,
+  reason,
+  error,
+  result,
+  resolving,
+  onActionChange,
+  onReasonChange,
+  onResolve,
+}: {
+  status: string;
+  action: string | null;
+  reason: string;
+  error: string;
+  result: string | null;
+  resolving: boolean;
+  onActionChange: (value: string) => void;
+  onReasonChange: (value: string) => void;
+  onResolve: () => void;
+}) {
+  if (status !== 'unresolved') return null;
+  return (
+    <div className="space-y-2">
+      <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-bold">Payment outcome is still being verified</p><p className="mt-1">Do not start a second payment yet. Refresh this page shortly while we confirm the provider outcome.</p></div>
+      <section className="mt-4 rounded-xl border border-[#FBBF24] bg-[#FFFBEB] p-3 text-sm">
+        <p className="mb-2 text-[var(--soft-ink)] font-semibold">Resolve this payment attempt</p>
+        <label className="grid gap-1 text-xs font-semibold text-[var(--ink)]"><span>Action</span><select className="stage-input w-full" value={action ?? ''} onChange={(event) => onActionChange(event.target.value as 'mark_failed' | 'retry')}><option value="">Select action</option><option value="mark_failed">Record as failed</option><option value="retry">Start a new payment attempt</option></select></label>
+        <label className="grid gap-1 text-xs font-semibold text-[var(--ink)]"><span>Reason</span><input className="stage-input mb-2" value={reason} onChange={(event) => onReasonChange(event.target.value)} placeholder="Why are you resolving this attempt?" /></label>
+        {error && <p className="mt-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2 py-1 text-xs text-[#991B1B]">{error}</p>}
+        {result && <p className="mt-1 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-1 text-xs text-[#065F46]">{result}</p>}
+        <button type="button" disabled={resolving || !action || !reason.trim()} onClick={() => void onResolve()} className="mt-2 rounded-xl border border-[#c6c6cd] bg-white text-[#0b1c30] px-3 py-2 text-xs font-semibold hover:bg-[#eff4ff] transition" style={{ width: '100%', opacity: resolving ? 0.6 : 1 }}>{resolving ? 'Resolving…' : 'Resolve attempt'}</button>
+      </section>
+    </div>
+  );
+}
+
 export function PortalApp() {
   const [view, setView] = useState<PortalView>({ kind: 'auth_phone' });
   const [person, setPerson] = useState<PortalPerson | null>(null);
@@ -109,6 +147,11 @@ export function PortalApp() {
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
   const [paymentStatus, setPaymentStatus] = useState<PortalPaymentStatus | null>(null);
+  const [resolvingAttempt, setResolvingAttempt] = useState(false);
+  const [resolveAction, setResolveAction] = useState<'mark_failed' | 'retry' | null>(null);
+  const [resolveReason, setResolveReason] = useState('');
+  const [resolveError, setResolveError] = useState('');
+  const [resolveResult, setResolveResult] = useState<string | null>(null);
   const [localOtp, setLocalOtp] = useState<string | null>(null);
   const canViewPrimaryFinancialData = overview?.beneficiaries.some((beneficiary) => beneficiary.accessProfile === 'primary_financial') ?? false;
 
@@ -433,6 +476,27 @@ export function PortalApp() {
       handleApiError(err);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function resolvePaymentAttempt() {
+    if (!paymentStatus) return;
+    setResolvingAttempt(true);
+    setResolveError('');
+    setResolveResult('');
+    try {
+      const idempotencyKey = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `payer-resolve-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      await resolvePortalPaymentAttempt(paymentStatus.attemptId, { action: resolveAction ?? 'mark_failed', reason: resolveReason.trim(), idempotencyKey }, token);
+      if (resolveAction === 'retry') {
+        setResolveResult('A new payment attempt was started. Refresh this page shortly to see if the provider confirms it.');
+      } else {
+        setResolveResult('This payment attempt was recorded as failed. You can start a new payment from the obligation if you still wish to pay.');
+      }
+      setPaymentStatus((current) => current ? { ...current, status: resolveAction === 'retry' ? 'pending' : 'failed' } : null);
+    } catch (err) {
+      setResolveError(err instanceof Error ? err.message : 'Could not resolve this payment attempt. Try again.');
+    } finally {
+      setResolvingAttempt(false);
     }
   }
 
@@ -890,12 +954,12 @@ export function PortalApp() {
               {paymentStatus ? <>
                 <p className="text-sm text-[var(--soft-ink)]">Reference <span className="font-mono">{paymentStatus.providerReference}</span></p>
                 <p className="text-2xl font-bold tabular-nums">{formatMinorUnits(paymentStatus.amountMinor, paymentStatus.currency)}</p>
-                {paymentStatus.status === 'confirmed' ? <div role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900"><p className="font-bold">Payment confirmed</p>{paymentStatus.receipt?.receiptNumber && <p className="mt-1">Receipt {paymentStatus.receipt.receiptNumber} is ready.</p>}</div>
-                  : paymentStatus.status === 'failed' ? <div role="status" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-900"><p className="font-bold">Payment was not completed</p><p className="mt-1">No payment was recorded. You can try again from the obligation.</p></div>
-                    : paymentStatus.status === 'expired' ? <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-bold">Payment request expired</p><p className="mt-1">This payment session expired before confirmation. Start a new payment from the obligation if you still wish to pay.</p></div>
-                      : paymentStatus.status === 'cancelled' ? <div role="status" className="rounded-xl bg-slate-100 p-4 text-sm text-slate-900"><p className="font-bold">Payment cancelled</p><p className="mt-1">No payment was recorded. You can start a new payment from the obligation.</p></div>
-                        : paymentStatus.status === 'unresolved' ? <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-bold">Payment outcome is still being verified</p><p className="mt-1">Do not start a second payment yet. Refresh this page shortly while we confirm the provider outcome.</p></div>
-                          : <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-bold">Payment confirmation is pending</p><p className="mt-1">Your organisation’s records update only after Paystack confirms the transaction. Refresh this page to check again.</p></div>}
+                {paymentStatus.status === 'confirmed' && <div role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900"><p className="font-bold">Payment confirmed</p>{paymentStatus.receipt?.receiptNumber && <p className="mt-1">Receipt {paymentStatus.receipt.receiptNumber} is ready.</p>}</div>}
+                {paymentStatus.status === 'failed' && <div role="status" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-900"><p className="font-bold">Payment was not completed</p><p className="mt-1">No payment was recorded. You can try again from the obligation.</p></div>}
+                {paymentStatus.status === 'expired' && <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-bold">Payment request expired</p><p className="mt-1">This payment session expired before confirmation. Start a new payment from the obligation if you still wish to pay.</p></div>}
+                {paymentStatus.status === 'cancelled' && <div role="status" className="rounded-xl bg-slate-100 p-4 text-sm text-slate-900"><p className="font-bold">Payment cancelled</p><p className="mt-1">No payment was recorded. You can start a new payment from the obligation.</p></div>}
+                {paymentStatus.status === 'unresolved' && <PaymentResolveCard status={paymentStatus.status} action={resolveAction} reason={resolveReason} error={resolveError} result={resolveResult} resolving={resolvingAttempt} onActionChange={(value) => void setResolveAction(value as 'mark_failed' | 'retry')} onReasonChange={setResolveReason} onResolve={() => void resolvePaymentAttempt()} />}
+                {paymentStatus.status === 'pending' || paymentStatus.status === 'unresolved' || paymentStatus.status === 'initiated' ? <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-bold">Payment confirmation is pending</p><p className="mt-1">Your organisation’s records update only after Paystack confirms the transaction. Refresh this page to check again.</p></div> : null}
                 {(paymentStatus.status === 'pending' || paymentStatus.status === 'unresolved' || paymentStatus.status === 'initiated') && (
                   <details className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--surface-low)] p-4 text-sm">
                     <summary className="cursor-pointer font-semibold text-[var(--ink)]">Help with this payment</summary>
