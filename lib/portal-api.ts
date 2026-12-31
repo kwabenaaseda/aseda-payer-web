@@ -49,6 +49,7 @@ export type PortalOverview = {
   beneficiaryCount: number;
   outstandingByCurrency: CurrencyAmount[];
   overdueByCurrency: CurrencyAmount[];
+  paidByCurrency: CurrencyAmount[];
   beneficiaries: Array<{
     beneficiaryId: number;
     firstName: string;
@@ -60,6 +61,7 @@ export type PortalOverview = {
     accessProfile: 'primary_financial' | 'secondary_balance_and_obligations';
     overdueCount: number;
     outstandingByCurrency: CurrencyAmount[];
+    paidByCurrency: CurrencyAmount[];
   }>;
   recentTransactions: PortalTransaction[];
 };
@@ -119,6 +121,15 @@ export type PortalTransactionDetail = PortalTransaction & {
   paymentReference: string | null;
   receiptIssuedAt: string | null;
   allocations: Array<{ id: number; obligationId: number; feeNameSnapshot: string; amountMinor: string }>;
+  allocationStatus?: 'none' | 'pending' | 'completed' | 'failed';
+  paymentStatus?: string;
+  totalChargedMinor?: string;
+  allocatedAmountMinor?: string;
+  creditAppliedMinor?: string;
+  newMoneyPrincipalMinor?: string;
+  payerContributionMinor?: string | null;
+  principalAmountMinor?: string;
+  outstandingBalanceMinor?: string;
 };
 
 export type PortalCheckoutResult = {
@@ -133,6 +144,10 @@ export type PortalCheckoutResult = {
   currency: string;
   /** Obligation principal the payer is paying towards. */
   principalAmountMinor: string;
+  /** Credit applied to this checkout. */
+  creditAppliedMinor?: string;
+  /** New-money principal after credit. */
+  newMoneyPrincipalMinor?: string;
   /** Payer contribution (2% of principal), rounded down. */
   payerContributionMinor: string;
   /** Organisation contribution (2% of principal), not shown to the payer as income. */
@@ -156,7 +171,38 @@ export type PortalPaymentStatus = {
   currency: string;
   paymentId: number | null;
   safeFailureCode: string | null;
+  allocationStatus?: 'none' | 'pending' | 'completed' | 'failed';
   receipt: PortalTransactionDetail | null;
+};
+
+export type PortalCreditBalance = {
+  creditType: 'general' | 'designated';
+  creditCategory: 'feeding' | 'tuition' | 'stationery' | 'general' | null;
+  currency: string;
+  balanceMinor: string;
+  feeDefinitionId: number | null;
+  feeDefinitionName: string | null;
+};
+
+export type PortalCreditHistoryEntry = {
+  id: number;
+  creditType: 'general' | 'designated';
+  creditCategory: 'feeding' | 'tuition' | 'stationery' | 'general' | null;
+  currency: string;
+  amountDeltaMinor: string;
+  feeDefinitionId: number | null;
+  createdAt: string;
+};
+
+export type PortalFeeDefinition = {
+  id: number;
+  name: string;
+  description: string | null;
+  currency: string;
+  amountMinor: string;
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
+  status: string;
 };
 
 export type PortalAccessRelationship = {
@@ -227,7 +273,7 @@ export function getPortalObligation(obligationId: number, token?: string) {
   return portalRequest<PortalObligationDetail>(`/api/v1/portal/obligations/${obligationId}`, {}, token);
 }
 
-export function initiatePortalCheckout(input: { obligationId: number; amountMinor: string; idempotencyKey: string }, token?: string) {
+export function initiatePortalCheckout(input: { obligationId: number; amountMinor: string; idempotencyKey: string; creditAllocation?: { creditCategory: 'feeding' | 'tuition' | 'stationery' | 'general'; amountMinor: string; feeDefinitionId?: number } }, token?: string) {
   return portalRequest<PortalCheckoutResult>('/api/v1/portal/payments/checkout', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
   }, token);
@@ -260,6 +306,28 @@ export function getPortalTransaction(paymentId: number, token?: string) {
 
 export function getPortalReceipt(paymentId: number, token?: string) {
   return portalRequest<PortalTransactionDetail>(`/api/v1/portal/receipts/${paymentId}`, {}, token);
+}
+
+export function getPortalCreditBalances(beneficiaryId: number, token?: string) {
+  return portalRequest<PortalCreditBalance[]>(`/api/v1/portal/credit/balances?beneficiaryId=${beneficiaryId}`, {}, token);
+}
+
+export function getPortalCreditHistory(params: { beneficiaryId: number; creditType?: 'general' | 'designated'; creditCategory?: 'feeding' | 'tuition' | 'stationery' | 'general'; limit?: number; cursor?: number }, token?: string) {
+  const qs = new URLSearchParams();
+  qs.set('beneficiaryId', String(params.beneficiaryId));
+  if (params.creditType) qs.set('creditType', params.creditType);
+  if (params.creditCategory) qs.set('creditCategory', params.creditCategory);
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.cursor !== undefined) qs.set('cursor', String(params.cursor));
+  return portalRequest<{ entries: PortalCreditHistoryEntry[]; nextCursor: string | null }>(`/api/v1/portal/credit/history?${qs.toString()}`, {}, token);
+}
+
+export function initiatePortalCreditFunding(input: { beneficiaryId: number; amountMinor: string; idempotencyKey: string; distribution: Array<{ amountMinor: string; feeDefinitionId: number | null }> }, token?: string) {
+  return portalRequest<{ paymentRequestId: number; attemptId: number; providerReference: string; status: string; amountMinor: string; currency: string; principalAmountMinor: string; payerContributionMinor: string; organisationContributionMinor: string; organisationNetMinor: string; platformGrossMinor: string; grossChargeAmountMinor: string; platformFeeMinor: string; checkoutUrl?: string; distribution: Array<{ creditCategory: string | null; feeDefinitionId: number | null; amountMinor: string; currency: string }> }>('/api/v1/portal/credit/fund', { method: 'POST', body: JSON.stringify(input) }, token);
+}
+
+export function getPortalFeeDefinitions(beneficiaryId: number, token?: string) {
+  return portalRequest<PortalFeeDefinition[]>(`/api/v1/portal/fee-definitions?beneficiaryId=${beneficiaryId}`, {}, token);
 }
 
 export function listPortalAccess(token?: string) {

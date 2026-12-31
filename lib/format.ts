@@ -27,3 +27,14 @@ export function formatCalendarDate(value: string | null | undefined, emptyLabel 
     timeZone: 'UTC',
   }).format(utc);
 }
+
+export function formatCedi(amountMinor: string | bigint, currency: string = 'GHS'): string {
+  const value = typeof amountMinor === 'bigint' ? amountMinor : BigInt(amountMinor || '0');
+  const negative = value < 0n;
+  const abs = negative ? -value : value;
+  const whole = abs / 100n;
+  const minor = abs % 100n;
+  const wholeStr = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const symbol = currency === 'GHS' ? 'GH₵' : currency;
+  return `${negative ? '-' : ''}${symbol}${wholeStr}.${minor.toString().padStart(2, '0')}`;
+}

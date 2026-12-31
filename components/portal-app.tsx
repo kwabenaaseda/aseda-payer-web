@@ -1,18 +1,30 @@
 'use client';
 
 import { Button } from './ui/button';
-import { Card } from './ui/card';
-import { Badge } from './ui/badge';
-import { Input } from './ui/input';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { AsedaLogo } from '@/components/aseda-logo';
+import { Sidebar } from '@/components/sidebar';
+import { TopNavBar } from '@/components/nav/top-navbar';
+import { OverviewPage } from '@/components/pages/overview';
+import { BeneficiaryDirectoryPage } from '@/components/pages/beneficiary-directory';
+import { BeneficiaryDetailsPage } from '@/components/pages/beneficiary-details';
+import { ObligationDetailsPage } from '@/components/pages/obligation-details';
+import { AdvanceCreditPage } from '@/components/pages/advance-credits';
+import { AdvanceCreditLanding, type AdvanceCreditSummary } from '@/components/pages/advance-credit-landing';
+import { AdvanceFundsPage } from '@/components/pages/advance-funds';
+import { AdvanceFundingReviewPage } from '@/components/pages/advance-funding-review';
+import { PaymentReviewPage } from '@/components/pages/payment-review';
+import { TransactionHistoryPage } from '@/components/pages/transaction-history';
+import { TransactionDetailPage } from '@/components/pages/transaction-detail';
 
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
-  CreditCard,
   CircleHelp,
+  CreditCard,
   FileText,
   Home,
   LogOut,
@@ -29,11 +41,15 @@ import {
   getOtpDeliveryChannels,
   getPortalObligation,
   getPortalOverview,
+  getPortalCreditBalances,
+  getPortalCreditHistory,
   getPortalReceipt,
   getPortalTransaction,
   listPortalAccess,
   listPortalTransactions,
   initiatePortalCheckout,
+  initiatePortalCreditFunding,
+  getPortalFeeDefinitions,
   logoutPortal,
   PortalApiError,
   requestOtp,
@@ -50,6 +66,9 @@ import {
   type PortalTransaction,
   type PortalTransactionDetail,
   type PortalPaymentStatus,
+  type PortalCreditBalance,
+  type PortalCreditHistoryEntry,
+  type PortalFeeDefinition,
 } from '@/lib/portal-api';
 import { formatCalendarDate, formatMinorUnits } from '@/lib/format';
 
@@ -61,6 +80,11 @@ type PortalView =
   | { kind: 'overview' }
   | { kind: 'directory' }
   | { kind: 'beneficiary'; beneficiaryId: number }
+  | { kind: 'credit_history'; beneficiaryId: number }
+  | { kind: 'advance_credits'; beneficiaryId: number }
+  | { kind: 'advance_funds'; beneficiaryId: number }
+  | { kind: 'advance_funding_review'; beneficiaryId: number }
+  | { kind: 'advance_credit_overview' }
   | { kind: 'obligation'; obligationId: number; backBeneficiaryId?: number }
   | { kind: 'transactions' }
   | { kind: 'transaction_detail'; paymentId: number }
@@ -152,6 +176,25 @@ export function PortalApp() {
   const [checkoutAmount, setCheckoutAmount] = useState('');
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
+  const [creditBalances, setCreditBalances] = useState<PortalCreditBalance[]>([]);
+  const [creditHistory, setCreditHistory] = useState<PortalCreditHistoryEntry[]>([]);
+  const [creditHistoryLoading, setCreditHistoryLoading] = useState(false);
+  const [advanceCreditBalances, setAdvanceCreditBalances] = useState<PortalCreditBalance[]>([]);
+  const [advanceFeeDefinitions, setAdvanceFeeDefinitions] = useState<PortalFeeDefinition[]>([]);
+  const [advanceCreditHistory, setAdvanceCreditHistory] = useState<PortalCreditHistoryEntry[]>([]);
+  const [advanceCreditBeneficiary, setAdvanceCreditBeneficiary] = useState<PortalBeneficiaryDetail | null>(null);
+  const [advanceCreditLoading, setAdvanceCreditLoading] = useState(false);
+  const [advanceCreditError, setAdvanceCreditError] = useState<string | null>(null);
+  const [advanceCreditSummaries, setAdvanceCreditSummaries] = useState<AdvanceCreditSummary[]>([]);
+  const [advanceCreditOverviewLoading, setAdvanceCreditOverviewLoading] = useState(false);
+  const [advanceCreditOverviewError, setAdvanceCreditOverviewError] = useState<string | null>(null);
+  const [advanceFundingDraft, setAdvanceFundingDraft] = useState<{ amountMinor: string; distribution: Array<{ creditCategory: string | null; feeDefinitionId: number | null; amountMinor: string; currency: string }> } | null>(null);
+  const [advanceFundingBreakdown, setAdvanceFundingBreakdown] = useState<{ paymentRequestId: number; attemptId: number; providerReference: string; status: string; amountMinor: string; currency: string; principalAmountMinor: string; payerContributionMinor: string; organisationContributionMinor: string; organisationNetMinor: string; platformGrossMinor: string; grossChargeAmountMinor: string; platformFeeMinor: string; distribution: Array<{ creditCategory: string | null; feeDefinitionId: number | null; amountMinor: string; currency: string }> } | null>(null);
+  const [advanceFundingBusy, setAdvanceFundingBusy] = useState(false);
+  const [advanceFundingError, setAdvanceFundingError] = useState<string | null>(null);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [creditCategory, setCreditCategory] = useState('');
+  const [creditAmount, setCreditAmount] = useState('');
   const [paymentStatus, setPaymentStatus] = useState<PortalPaymentStatus | null>(null);
   const [resolvingAttempt, setResolvingAttempt] = useState(false);
   const [resolveAction, setResolveAction] = useState<'mark_failed' | 'retry' | null>(null);
@@ -159,7 +202,9 @@ export function PortalApp() {
   const [resolveError, setResolveError] = useState('');
   const [resolveResult, setResolveResult] = useState<string | null>(null);
   const [localOtp, setLocalOtp] = useState<string | null>(null);
-  const canViewPrimaryFinancialData = overview?.beneficiaries.some((beneficiary) => beneficiary.accessProfile === 'primary_financial') ?? false;
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<'all' | 'outstanding' | 'settled'>('all');
+  const canViewPrimaryFinancialData = overview?.beneficiaries?.some((beneficiary) => beneficiary.accessProfile === 'primary_financial') ?? false;
 
   useEffect(() => {
     const reference = new URLSearchParams(window.location.search).get('paymentReference');
@@ -207,6 +252,17 @@ export function PortalApp() {
     return () => { active = false; };
   }, []);
 
+  const advanceBeneficiaryId = (view.kind === 'advance_funds' || view.kind === 'advance_funding_review' || view.kind === 'advance_credits') ? view.beneficiaryId : null;
+  useEffect(() => {
+    if (!person || !activeOrganisation) return;
+    if (advanceBeneficiaryId === null) { setAdvanceFeeDefinitions([]); return; }
+    let active = true;
+    getPortalFeeDefinitions(advanceBeneficiaryId, token)
+      .then((data) => { if (active) setAdvanceFeeDefinitions(data); })
+      .catch(() => { if (active) setAdvanceFeeDefinitions([]); });
+    return () => { active = false; };
+  }, [person, activeOrganisation, token, advanceBeneficiaryId]);
+
   useEffect(() => {
     if (!person || view.kind === 'organisation_select' || view.kind === 'auth_phone' || view.kind === 'auth_otp') return;
     let active = true;
@@ -215,7 +271,18 @@ export function PortalApp() {
     if (view.kind === 'overview' || view.kind === 'directory') {
       setLoading(true);
       void getPortalOverview(token)
-        .then((data) => { if (active) setOverview(data); })
+        .then((data) => {
+          if (!active) return;
+          setOverview(data);
+          const balances: PortalCreditBalance[] = [];
+          void Promise.all(
+            data.beneficiaries.map((beneficiary) =>
+              getPortalCreditBalances(beneficiary.beneficiaryId, token)
+                .then((items) => { if (active) balances.push(...items); })
+                .catch(() => { if (active) balances.push(...[]); }),
+            ),
+          ).finally(() => { if (active) setCreditBalances(balances); });
+        })
         .catch((err) => { if (active) handleApiError(err); })
         .finally(() => { if (active) setLoading(false); });
     } else if (view.kind === 'beneficiary') {
@@ -224,6 +291,62 @@ export function PortalApp() {
         .then((data) => { if (active) setBeneficiaryDetail(data); })
         .catch((err) => { if (active) handleApiError(err); })
         .finally(() => { if (active) setLoading(false); });
+      void getPortalCreditBalances(view.beneficiaryId, token)
+        .then((data) => { if (active) setCreditBalances(data); })
+        .catch(() => { if (active) setCreditBalances([]); });
+    } else if (view.kind === 'credit_history') {
+      setCreditHistoryLoading(true);
+      void getPortalCreditHistory({ beneficiaryId: view.beneficiaryId }, token)
+        .then((data) => { if (active) setCreditHistory(data.entries); })
+        .catch((err) => { if (active) handleApiError(err); })
+        .finally(() => { if (active) setCreditHistoryLoading(false); });
+    } else if (view.kind === 'advance_credits' || view.kind === 'advance_funds' || view.kind === 'advance_funding_review') {
+      setAdvanceCreditLoading(true);
+      setAdvanceCreditError(null);
+      void Promise.all([
+        getPortalBeneficiary(view.beneficiaryId, token),
+        getPortalCreditBalances(view.beneficiaryId, token),
+        getPortalCreditHistory({ beneficiaryId: view.beneficiaryId }, token),
+      ])
+        .then(([beneficiary, balances, history]) => {
+          if (!active) return;
+          setAdvanceCreditBeneficiary(beneficiary);
+          setAdvanceCreditBalances(balances);
+          setAdvanceCreditHistory(history.entries);
+        })
+        .catch((err) => { if (active) handleApiError(err); })
+        .finally(() => { if (active) setAdvanceCreditLoading(false); });
+    } else if (view.kind === 'advance_credit_overview') {
+      setAdvanceCreditOverviewLoading(true);
+      setAdvanceCreditOverviewError(null);
+      void getPortalOverview(token)
+        .then(async (overviewData) => {
+          if (!active) return;
+          const summaries: AdvanceCreditSummary[] = [];
+          for (const b of overviewData.beneficiaries ?? []) {
+            try {
+              const balances = await getPortalCreditBalances(b.beneficiaryId, token);
+              summaries.push({
+                beneficiaryId: b.beneficiaryId,
+                firstName: b.firstName,
+                lastName: b.lastName,
+                accessProfile: b.accessProfile,
+                balances,
+              });
+            } catch {
+              summaries.push({
+                beneficiaryId: b.beneficiaryId,
+                firstName: b.firstName,
+                lastName: b.lastName,
+                accessProfile: b.accessProfile,
+                balances: [],
+              });
+            }
+          }
+          if (active) setAdvanceCreditSummaries(summaries);
+        })
+        .catch((err) => { if (active) handleApiError(err); })
+        .finally(() => { if (active) setAdvanceCreditOverviewLoading(false); });
     } else if (view.kind === 'obligation') {
       setLoading(true);
       void getPortalObligation(view.obligationId, token)
@@ -449,10 +572,15 @@ export function PortalApp() {
     setCheckoutBusy(true);
     setCheckoutError('');
     try {
+      const creditAlloc = creditAmount && inputToMinor(creditAmount) ? {
+        creditCategory: (creditCategory || 'general') as 'feeding' | 'tuition' | 'stationery' | 'general',
+        amountMinor: inputToMinor(creditAmount)!,
+      } : undefined;
       const checkout = await initiatePortalCheckout({
         obligationId: obligation.id,
         amountMinor: principalMinor,
         idempotencyKey: `payer-${person?.id}-${crypto.randomUUID()}`,
+        creditAllocation: creditAlloc,
       }, token);
       if (checkout.principalAmountMinor !== principalMinor || checkout.grossChargeAmountMinor !== totalPayableMinor) {
         throw new Error('The payment amount could not be verified. Refresh and try again.');
@@ -669,44 +797,67 @@ export function PortalApp() {
     );
   }
 
-  return (
-    <div className="min-h-screen bg-[var(--surface-container-lowest)] pb-20 md:pb-8">
-      <header className="border-b border-[var(--outline-variant)] bg-[var(--surface-container-lowest)]">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-3">
-              <AsedaLogo brand="main" variant="compact" trigger="random" className="brand" />
-            <span className="hidden text-xs text-[var(--on-surface-variant)] sm:inline">{person.phoneE164}</span>
-            {activeOrganisation && <span className="hidden max-w-48 truncate rounded-full bg-[var(--surface-container)] px-3 py-1 text-xs font-semibold text-[var(--on-surface)] sm:inline">{activeOrganisation.name}</span>}
-          </div>
-          <div className="flex items-center gap-2">
-            {activeOrganisation && <button
-              type="button"
-              onClick={() => {
-                clearOrganisationData();
-                setActiveOrganisation(null);
-                setView({ kind: 'organisation_select' });
-                setError('');
-              }}
-              className="rounded-lg border border-[var(--outline-variant)] px-3 py-1.5 text-xs font-semibold text-[var(--on-surface-variant)] hover:bg-[var(--surface-container-low)]"
-            >Switch organisation</button>}
-            {activeOrganisation && <nav aria-label="Primary" className="hidden items-center gap-2 md:flex">
-              <NavBtn active={view.kind === 'overview'} onClick={() => setView({ kind: 'overview' })} label="Overview" />
-              <NavBtn active={view.kind === 'directory' || view.kind === 'beneficiary'} onClick={() => setView({ kind: 'directory' })} label="Beneficiaries" />
-              {canViewPrimaryFinancialData && <NavBtn active={view.kind === 'transactions' || view.kind === 'transaction_detail'} onClick={() => setView({ kind: 'transactions' })} label="Payments" />}
-              {canViewPrimaryFinancialData && <NavBtn active={view.kind === 'access'} onClick={() => setView({ kind: 'access' })} label="Access" />}
-            </nav>}
-            <button
-              type="button"
-              onClick={() => void handleLogout()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--outline-variant)] px-3 py-1.5 text-xs font-semibold text-[var(--on-surface-variant)] hover:bg-[var(--surface-container-low)]"
-            >
-              <LogOut className="h-3.5 w-3.5" /> Sign out
-            </button>
-          </div>
-        </div>
-      </header>
+  const sidebarView = view.kind === 'overview' ? 'overview'
+    : view.kind === 'directory' || view.kind === 'beneficiary' ? 'beneficiaries'
+    : view.kind === 'transactions' || view.kind === 'transaction_detail' ? 'transactions'
+    : view.kind === 'credit_history' || view.kind === 'advance_credit_overview' ? 'credit'
+    : view.kind === 'access' ? 'access'
+    : 'overview';
 
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+  const handleSidebarNavigate = (id: string) => {
+    if (id === 'logout') { void handleLogout(); return; }
+    if (id === 'overview') setView({ kind: 'overview' });
+    else if (id === 'beneficiaries') setView({ kind: 'directory' });
+    else if (id === 'transactions') setView({ kind: 'transactions' });
+    else if (id === 'credit') setView({ kind: 'advance_credit_overview' });
+    else if (id === 'access') setView({ kind: 'access' });
+  };
+
+  return (
+    <div className="min-h-screen bg-[var(--surface-container-lowest)]">
+      <Sidebar activeView={sidebarView} onNavigate={handleSidebarNavigate} organisationName={activeOrganisation?.name} showPayments={canViewPrimaryFinancialData} />
+      <div className="md:pl-60">
+        <TopNavBar
+          person={{ phoneE164: person.phoneE164 }}
+          activeOrganisation={activeOrganisation ?? undefined}
+          onSwitchOrganisation={() => {
+            clearOrganisationData();
+            setActiveOrganisation(null);
+            setView({ kind: 'organisation_select' });
+            setError('');
+          }}
+          onLogout={() => void handleLogout()}
+          activeView={sidebarView}
+          onNavigate={handleSidebarNavigate}
+          canViewPrimaryFinancialData={canViewPrimaryFinancialData}
+        />
+        {mobileDrawerOpen && (
+          <div className="fixed inset-0 z-50 md:hidden">
+            <div className="absolute inset-0 bg-black/30" onClick={() => setMobileDrawerOpen(false)} />
+            <div className="absolute inset-y-0 left-0 w-64 bg-[var(--surface-container-lowest)] shadow-xl">
+              <div className="flex h-16 items-center justify-between px-6 border-b border-[var(--outline-variant)]">
+                <span className="text-lg font-bold text-[var(--primary)]">Aseda Fees</span>
+                <button type="button" onClick={() => setMobileDrawerOpen(false)} className="rounded-lg p-1.5 text-[var(--on-surface-variant)] hover:bg-[var(--surface-container)]" aria-label="Close menu">
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+              </div>
+              <nav className="px-3 py-4 space-y-1">
+                {[
+                  { id: 'overview', label: 'Overview' },
+                  { id: 'beneficiaries', label: 'Beneficiaries' },
+                  ...(canViewPrimaryFinancialData ? [{ id: 'transactions', label: 'Payments' }] : []),
+                  { id: 'credit', label: 'Advance Credit' },
+                  ...(canViewPrimaryFinancialData ? [{ id: 'access', label: 'Account' }] : []),
+                ].map((item) => (
+                  <button key={item.id} type="button" onClick={() => { handleSidebarNavigate(item.id); setMobileDrawerOpen(false); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-[var(--on-surface-variant)] hover:bg-[var(--surface-container)] hover:text-[var(--on-surface)] transition">
+                    {item.label}
+                  </button>
+                ))}
+              </nav>
+            </div>
+          </div>
+        )}
+        <main className="mx-auto max-w-5xl box-border px-4 py-6 sm:px-6">
         {error && (
           <div role="alert" className="mb-4 flex items-center gap-2 rounded-xl bg-[var(--error-container)] p-4 text-sm text-[var(--error)]">
             <AlertCircle className="h-4 w-4 shrink-0" />
@@ -752,195 +903,88 @@ export function PortalApp() {
         )}
 
         {!loading && view.kind === 'overview' && overview && (
-          overview.beneficiaryCount === 0 ? (
-            <Card className="p-6 sm:p-8">
-              <h1 className="text-xl font-bold text-[var(--on-surface)]">No beneficiaries linked yet</h1>
-              <p className="mt-2 text-sm leading-6 text-[var(--on-surface-variant)]">
-                Your phone number ({person.phoneE164}) is verified, but no organisation has granted you access to a beneficiary yet.
-                Ask your school or organisation administrator to grant portal access to your phone number.
-              </p>
-            </Card>
-          ) : (
-            <div className="space-y-6">
-              <section className="grid gap-4 sm:grid-cols-2">
-                <Card className="p-5">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[var(--on-surface-variant)]">Total Outstanding</p>
-                  {overview.outstandingByCurrency.length === 0 ? (
-                    <p className="mt-2 text-2xl font-bold text-[var(--on-surface)]">Settled</p>
-                  ) : (
-                    <ul className="mt-2 space-y-1">
-                      {overview.outstandingByCurrency.map((c) => (
-                        <li key={c.currency} className="text-2xl font-bold tabular-nums text-[var(--on-surface)]">
-                          {formatMinorUnits(c.amountMinor, c.currency)}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </Card>
-                <Card className="p-5">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[var(--on-surface-variant)]">Overdue Balance</p>
-                  {overview.overdueByCurrency.length === 0 ? (
-                    <p className="mt-2 text-2xl font-bold text-emerald-700">None overdue</p>
-                  ) : (
-                    <ul className="mt-2 space-y-1">
-                      {overview.overdueByCurrency.map((c) => (
-                        <li key={c.currency} className="text-2xl font-bold tabular-nums text-[var(--error)]">
-                          {formatMinorUnits(c.amountMinor, c.currency)}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </Card>
-              </section>
-
-              <section className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-bold text-[var(--on-surface)]">Beneficiaries ({overview.beneficiaryCount})</h2>
-                  <span className="text-xs text-[var(--on-surface-variant)]">Select a ward to review its obligations</span>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {overview.beneficiaries.map((b) => (
-                    <button
-                      key={`${b.organisationId}-${b.beneficiaryId}`}
-                      type="button"
-                      onClick={() => setView({ kind: 'beneficiary', beneficiaryId: b.beneficiaryId })}
-                      className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-4 text-left transition hover:border-[var(--primary)]"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="font-bold text-[var(--on-surface)]">{b.firstName} {b.lastName}</p>
-                          <p className="text-xs text-[var(--on-surface-variant)]">{b.organisationName}</p>
-                        </div>
-                        {b.overdueCount > 0 && (
-                          <Badge tone="error">{b.overdueCount} overdue</Badge>
-                        )}
-                      </div>
-                      <div className="mt-3 text-sm font-bold tabular-nums text-[var(--on-surface)]">
-                        {b.outstandingByCurrency.length === 0
-                          ? 'No balance due'
-                          : b.outstandingByCurrency.map((c) => formatMinorUnits(c.amountMinor, c.currency)).join(' · ')}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            </div>
-          )
+          <OverviewPage
+            overview={overview}
+            creditBalances={creditBalances}
+            onNavigateToBeneficiary={(beneficiaryId: number) => setView({ kind: 'beneficiary', beneficiaryId })}
+            onNavigateToPaymentReview={(obligationId: number, backBeneficiaryId: number) => {
+              const beneficiary = overview.beneficiaries.find((b) => b.beneficiaryId === obligationId);
+              if (beneficiary) {
+                setView({ kind: 'beneficiary', beneficiaryId: beneficiary.beneficiaryId });
+              } else {
+                setView({ kind: 'directory' });
+              }
+            }}
+            canViewPrimaryFinancialData={canViewPrimaryFinancialData}
+          />
         )}
 
         {!loading && view.kind === 'directory' && overview && (
-          <section className="space-y-4">
-            <h1 className="text-xl font-bold text-[var(--on-surface)]">Beneficiary Directory</h1>
-            {overview.beneficiaries.length === 0 ? (
-              <p className="text-sm text-[var(--on-surface-variant)]">No authorised beneficiaries found.</p>
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
-                {overview.beneficiaries.map((b) => (
-                  <button
-                    key={`${b.organisationId}-${b.beneficiaryId}`}
-                    type="button"
-                    onClick={() => setView({ kind: 'beneficiary', beneficiaryId: b.beneficiaryId })}
-                    className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-4 text-left transition hover:border-[var(--primary)]"
-                  >
-                    <p className="font-bold text-[var(--on-surface)]">{b.firstName} {b.lastName}</p>
-                    <p className="text-xs text-[var(--on-surface-variant)]">{b.organisationName} · {b.accessRoles.join(', ')}</p>
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
+          <BeneficiaryDirectoryPage
+            beneficiaries={overview.beneficiaries}
+            onNavigateToBeneficiary={(beneficiaryId: number) => setView({ kind: 'beneficiary', beneficiaryId })}
+            search={search}
+            setSearch={setSearch}
+            filter={filter}
+            setFilter={setFilter}
+          />
         )}
 
         {!loading && view.kind === 'beneficiary' && beneficiaryDetail && (
-          <section className="space-y-5">
-            <button type="button" onClick={() => setView({ kind: 'overview' })} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)]">
-              <ArrowLeft className="h-3.5 w-3.5" /> Back to overview
-            </button>
-            <Card className="p-5">
-              <h1 className="text-xl font-bold text-[var(--on-surface)]">
-                {beneficiaryDetail.beneficiary.firstName} {beneficiaryDetail.beneficiary.lastName}
-              </h1>
-              <p className="text-sm text-[var(--on-surface-variant)]">{beneficiaryDetail.beneficiary.organisationName}</p>
-            </Card>
-
-            <div className="space-y-3">
-              <h2 className="text-base font-bold text-[var(--on-surface)]">Obligations</h2>
-              {beneficiaryDetail.obligations.length === 0 ? (
-                <p className="text-sm text-[var(--on-surface-variant)]">No obligations recorded.</p>
-              ) : (
-                <div className="grid gap-3">
-                  {beneficiaryDetail.obligations.map((ob) => (
-                    <Card key={ob.id} className="p-4">
-                      <button type="button" onClick={() => setView({ kind: 'obligation', obligationId: ob.id, backBeneficiaryId: beneficiaryDetail.beneficiary.id })} className="block w-full text-left">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <p className="font-bold text-[var(--on-surface)]">{ob.feeNameSnapshot}</p>
-                          <p className="text-xs text-[var(--on-surface-variant)]">{ob.periodLabel} · {formatCalendarDate(ob.dueDate)}</p>
-                        </div>
-                        <Badge tone={ob.isOverdue ? 'error' : 'neutral'}>{ob.isOverdue ? 'Overdue' : ob.status.replace('_', ' ')}</Badge>
-                      </div>
-                      <p className="mt-2 text-sm font-bold tabular-nums text-[var(--on-surface)]">
-                        Outstanding: {formatMinorUnits(ob.outstandingMinor, ob.currency)}
-                      </p>
-                      </button>
-                      {ob.outstandingMinor !== '0' && beneficiaryDetail.beneficiary.accessProfile === 'primary_financial' && <Button type="button" variant="secondary" onClick={() => setView({ kind: 'obligation', obligationId: ob.id, backBeneficiaryId: beneficiaryDetail.beneficiary.id })} className="mt-3">Review payment options</Button>}
-                    </Card>
-                  ))}
-                </div>
-              )}
-            </div>
-          </section>
+          <BeneficiaryDetailsPage
+            beneficiary={{ id: beneficiaryDetail.beneficiary.id, firstName: beneficiaryDetail.beneficiary.firstName, lastName: beneficiaryDetail.beneficiary.lastName, organisationId: beneficiaryDetail.beneficiary.organisationId, organisationName: beneficiaryDetail.beneficiary.organisationName, accessProfile: beneficiaryDetail.beneficiary.accessProfile, externalReference: beneficiaryDetail.beneficiary.externalReference }}
+            creditBalances={creditBalances}
+            outstandingByCurrency={beneficiaryDetail.obligations.reduce((acc, ob) => {
+              const existing = acc.find((c) => c.currency === ob.currency);
+              if (existing) existing.amountMinor = (BigInt(existing.amountMinor) + BigInt(ob.outstandingMinor)).toString();
+              else acc.push({ currency: ob.currency, amountMinor: ob.outstandingMinor });
+              return acc;
+            }, [] as { currency: string; amountMinor: string }[])}
+            obligations={beneficiaryDetail.obligations.map((ob) => ({
+              id: ob.id,
+              feeNameSnapshot: ob.feeNameSnapshot,
+              periodLabel: ob.periodLabel,
+              dueDate: ob.dueDate,
+              currency: ob.currency,
+              originalAmountMinor: ob.originalAmountMinor,
+              dueMinor: ob.dueMinor,
+              paidMinor: ob.paidMinor,
+              outstandingMinor: ob.outstandingMinor,
+              status: ob.status,
+              isOverdue: ob.isOverdue,
+            }))}
+            onBack={() => setView({ kind: 'overview' })}
+            onNavigateToPaymentReview={(obligationId: number) => setView({ kind: 'obligation', obligationId, backBeneficiaryId: beneficiaryDetail.beneficiary.id })}
+            onViewCreditHistory={() => setView({ kind: 'credit_history', beneficiaryId: beneficiaryDetail.beneficiary.id })}
+            onViewAdvanceCredits={() => setView({ kind: 'advance_credits', beneficiaryId: beneficiaryDetail.beneficiary.id })}
+            canViewPrimaryFinancialData={beneficiaryDetail.beneficiary.accessProfile === 'primary_financial'}
+          />
         )}
 
         {!loading && view.kind === 'obligation' && obligationDetail && (
-          <section className="space-y-4">
-            <button
-              type="button"
-              onClick={() => setView(view.backBeneficiaryId ? { kind: 'beneficiary', beneficiaryId: view.backBeneficiaryId } : { kind: 'overview' })}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)]"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> Back
-            </button>
-            <Card className="p-5 space-y-3">
-              <h1 className="text-xl font-bold text-[var(--on-surface)]">{obligationDetail.feeNameSnapshot}</h1>
-              <p className="text-sm text-[var(--on-surface-variant)]">
-                {obligationDetail.beneficiary.firstName} {obligationDetail.beneficiary.lastName} · {obligationDetail.periodLabel} · {formatCalendarDate(obligationDetail.dueDate)}
-              </p>
-              <dl className="grid grid-cols-3 gap-3 border-t border-[var(--outline-variant)] pt-3 text-sm">
-                <div><dt className="text-[var(--on-surface-variant)]">Due</dt><dd className="font-bold tabular-nums">{formatMinorUnits(obligationDetail.dueMinor, obligationDetail.currency)}</dd></div>
-                {obligationDetail.accessProfile === 'primary_financial' && <div><dt className="text-[var(--on-surface-variant)]">Paid</dt><dd className="font-bold tabular-nums">{formatMinorUnits(obligationDetail.paidMinor ?? '0', obligationDetail.currency)}</dd></div>}
-                <div><dt className="text-[var(--on-surface-variant)]">Outstanding</dt><dd className="font-bold tabular-nums">{formatMinorUnits(obligationDetail.outstandingMinor, obligationDetail.currency)}</dd></div>
-              </dl>
-              {obligationDetail.accessProfile === 'primary_financial' && BigInt(obligationDetail.outstandingMinor) > 0n && <Button type="button" onClick={() => { setCheckoutAmount(minorToInput(obligationDetail.outstandingMinor)); setCheckoutError(''); setView({ kind: 'payment_review', obligation: obligationDetail, backBeneficiaryId: obligationDetail.beneficiary.id }); }} className="w-full sm:w-auto"><CreditCard className="mr-1.5 inline h-4 w-4" />Review payment</Button>}
-            </Card>
-          </section>
+          <ObligationDetailsPage
+            obligation={obligationDetail}
+            beneficiaryId={obligationDetail.beneficiary.id}
+            onBack={() => setView(view.backBeneficiaryId ? { kind: 'beneficiary', beneficiaryId: view.backBeneficiaryId } : { kind: 'overview' })}
+            onNavigateToPaymentReview={() => setView({ kind: 'payment_review', obligation: obligationDetail, backBeneficiaryId: obligationDetail.beneficiary.id })}
+            canViewPrimaryFinancialData={obligationDetail.accessProfile === 'primary_financial'}
+          />
         )}
 
         {!loading && view.kind === 'payment_review' && (
-          <section className="space-y-4">
-            <button type="button" onClick={() => setView({ kind: 'obligation', obligationId: view.obligation.id, backBeneficiaryId: view.backBeneficiaryId })} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)]"><ArrowLeft className="h-3.5 w-3.5" /> Back to obligation</button>
-            <div className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-5">
-              <h1 className="text-xl font-bold text-[var(--on-surface)]">Review payment</h1>
-              <p className="mt-2 text-sm text-[var(--on-surface-variant)]">{view.obligation.feeNameSnapshot} · {view.obligation.organisationName}</p>
-              <p className="mt-1 text-sm text-[var(--on-surface-variant)]">{view.obligation.beneficiary.firstName} {view.obligation.beneficiary.lastName} · {view.obligation.periodLabel}</p>
-              <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-[var(--outline-variant)] pt-4 text-sm"><div><dt className="text-[var(--on-surface-variant)]">Outstanding</dt><dd className="font-bold tabular-nums">{formatMinorUnits(view.obligation.outstandingMinor, view.obligation.currency)}</dd></div><div><dt className="text-[var(--on-surface-variant)]">Due date</dt><dd className="font-bold">{formatCalendarDate(view.obligation.dueDate)}</dd></div></dl>
-              {checkoutAmount && inputToMinor(checkoutAmount) && (
-                <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-[var(--outline-variant)] pt-4 text-sm sm:grid-cols-3">
-                  <div><dt className="text-[var(--on-surface-variant)]">Outstanding</dt><dd className="font-bold tabular-nums">{formatMinorUnits(view.obligation.outstandingMinor, view.obligation.currency)}</dd></div>
-                  <div><dt className="text-[var(--on-surface-variant)]">Amount towards obligation</dt><dd className="font-bold tabular-nums">{formatMinorUnits(inputToMinor(checkoutAmount)!, view.obligation.currency)}</dd></div>
-                  <div><dt className="text-[var(--on-surface-variant)]">Payer contribution (2%)</dt><dd className="font-bold tabular-nums">{formatMinorUnits(calculatePayerContribution(inputToMinor(checkoutAmount)!), view.obligation.currency)}</dd></div>
-                  <div className="col-span-2 sm:col-span-3"><dt className="text-[var(--on-surface-variant)]">Total payable</dt><dd className="font-bold tabular-nums text-[#0b1c30]">{formatMinorUnits((BigInt(inputToMinor(checkoutAmount)!) + BigInt(calculatePayerContribution(inputToMinor(checkoutAmount)!))).toString(), view.obligation.currency)}</dd></div>
-                </dl>
-              )}
-              <label className="mt-4 block text-sm font-semibold text-[var(--on-surface)]">Amount towards obligation ({view.obligation.currency})
-                <Input type="number" inputMode="decimal" min="0.01" step="0.01" max={minorToInput(view.obligation.outstandingMinor)} value={checkoutAmount} onChange={(event) => setCheckoutAmount(event.target.value)} className="mt-1.5" />
-              </label>
-              <p className="mt-2 text-sm text-[var(--on-surface-variant)]">Enter the principal amount towards the obligation. A 2% payer contribution is added to calculate the total payable. The organisation’s separate contribution is not shown as payer income. A partial amount is allowed when it does not exceed the outstanding balance.</p>
-              <p className="mt-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">This local checkout uses Paystack Test Mode. It will not charge real funds.</p>
-              {checkoutError && <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{checkoutError}</p>}
-              <Button type="button" disabled={checkoutBusy} onClick={() => void handleInitiateCheckout(view.obligation)} className="mt-4 w-full sm:w-auto">{checkoutBusy ? 'Connecting to Paystack…' : 'Continue to Mobile Money'}</Button>
-            </div>
-          </section>
+          <PaymentReviewPage
+            obligation={view.obligation}
+            checkoutAmount={checkoutAmount}
+            creditAmount={creditAmount}
+            creditCategory={creditCategory}
+            checkoutBusy={checkoutBusy}
+            checkoutError={checkoutError}
+            onCheckoutAmountChange={setCheckoutAmount}
+            onCreditAmountChange={setCreditAmount}
+            onCreditCategoryChange={setCreditCategory}
+            onBack={() => setView({ kind: 'obligation', obligationId: view.obligation.id, backBeneficiaryId: view.backBeneficiaryId })}
+            onContinue={() => void handleInitiateCheckout(view.obligation)}
+          />
         )}
 
         {!loading && view.kind === 'payment_status' && (
@@ -951,7 +995,7 @@ export function PortalApp() {
               {paymentStatus ? <>
                 <p className="text-sm text-[var(--on-surface-variant)]">Reference <span className="font-mono">{paymentStatus.providerReference}</span></p>
                 <p className="text-2xl font-bold tabular-nums">{formatMinorUnits(paymentStatus.amountMinor, paymentStatus.currency)}</p>
-                {paymentStatus.status === 'confirmed' && <div role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900"><p className="font-bold">Payment confirmed</p>{paymentStatus.receipt?.receiptNumber && <p className="mt-1">Receipt {paymentStatus.receipt.receiptNumber} is ready.</p>}</div>}
+                {paymentStatus.status === 'confirmed' && <div role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900"><p className="font-bold">Payment confirmed</p>{paymentStatus.receipt?.receiptNumber && <p className="mt-1">Receipt {paymentStatus.receipt.receiptNumber} is ready.</p>}{paymentStatus.allocationStatus && paymentStatus.allocationStatus !== 'completed' && <p className="mt-1 text-xs">Allocation status: {paymentStatus.allocationStatus}. {paymentStatus.allocationStatus === 'pending' ? 'Your organisation records will update shortly.' : 'Allocation requires reconciliation — do not pay again.'}</p>}</div>}
                 {paymentStatus.status === 'failed' && <div role="status" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-900"><p className="font-bold">Payment was not completed</p><p className="mt-1">No payment was recorded. You can try again from the obligation.</p></div>}
                 {paymentStatus.status === 'expired' && <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-bold">Payment request expired</p><p className="mt-1">This payment session expired before confirmation. Start a new payment from the obligation if you still wish to pay.</p></div>}
                 {paymentStatus.status === 'cancelled' && <div role="status" className="rounded-xl bg-slate-100 p-4 text-sm text-slate-900"><p className="font-bold">Payment cancelled</p><p className="mt-1">No payment was recorded. You can start a new payment from the obligation.</p></div>}
@@ -976,51 +1020,112 @@ export function PortalApp() {
         )}
 
         {!loading && view.kind === 'transactions' && (
+          <TransactionHistoryPage
+            transactions={transactions}
+            onTransactionClick={(paymentId) => setView({ kind: 'transaction_detail', paymentId })}
+            onBack={() => setView({ kind: 'overview' })}
+          />
+        )}
+
+        {!loading && view.kind === 'transaction_detail' && transactionDetail && (
+          <TransactionDetailPage
+            transaction={transactionDetail}
+            onBack={() => setView({ kind: 'transactions' })}
+          />
+        )}
+
+        {!creditHistoryLoading && view.kind === 'credit_history' && (
           <section className="space-y-4">
-            <h1 className="text-xl font-bold text-[var(--on-surface)]">Payment History</h1>
-            {transactions.length === 0 ? (
-              <p className="text-sm text-[var(--on-surface-variant)]">No confirmed payments recorded yet.</p>
+            <button type="button" onClick={() => setView({ kind: 'beneficiary', beneficiaryId: view.beneficiaryId })} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)]"><ArrowLeft className="h-3.5 w-3.5" /> Back to beneficiary</button>
+            <h1 className="text-xl font-bold text-[var(--on-surface)]">Credit history</h1>
+            {creditHistory.length === 0 ? (
+              <p className="text-sm text-[var(--on-surface-variant)]">No credit activity recorded.</p>
             ) : (
               <div className="grid gap-3">
-                {transactions.map((tx) => (
-                  <button
-                    key={tx.id}
-                    type="button"
-                    onClick={() => setView({ kind: 'transaction_detail', paymentId: tx.id })}
-                    className="flex items-center justify-between rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-4 text-left hover:border-[var(--primary)]"
-                  >
-                    <div>
-                      <p className="font-bold text-[var(--on-surface)]">{tx.beneficiary.firstName} {tx.beneficiary.lastName}</p>
-                      <p className="text-xs text-[var(--on-surface-variant)]">{tx.method.replace('_', ' ')} · {tx.receiptNumber ?? `Payment #${tx.id}`}</p>
+                {creditHistory.map((entry) => (
+                  <div key={entry.id} className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-4">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-semibold text-[var(--on-surface-variant)]">{entry.creditType === 'general' ? 'General' : 'Designated'} · {entry.creditCategory}</p>
+                      <p className="text-xs text-[var(--on-surface-variant)]">{new Date(entry.createdAt).toLocaleDateString()}</p>
                     </div>
-                    <div className="text-right">
-                      <p className="font-bold tabular-nums text-[var(--on-surface)]">{formatMinorUnits(tx.amountMinor, tx.currency)}</p>
-                      <p className="text-xs text-emerald-700">{tx.status}</p>
-                    </div>
-                  </button>
+                    <p className="mt-1 font-bold tabular-nums text-[var(--on-surface)]">{formatMinorUnits(entry.amountDeltaMinor, entry.currency)}</p>
+                  </div>
                 ))}
               </div>
             )}
           </section>
         )}
 
-        {!loading && view.kind === 'transaction_detail' && transactionDetail && (
-          <section className="space-y-4">
-            <button type="button" onClick={() => setView({ kind: 'transactions' })} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)]">
-              <ArrowLeft className="h-3.5 w-3.5" /> Back to payments
-            </button>
-            <div className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-5 space-y-3">
-              {transactionDetail.receiptNumber ? <div className="flex items-center gap-2 text-emerald-700"><CheckCircle2 className="h-5 w-5" /><span className="text-sm font-bold">Confirmed Receipt {transactionDetail.receiptNumber}</span></div> : <p className="text-sm font-semibold text-amber-800">This confirmed payment does not have a receipt available in the portal.</p>}
-              <p className="text-2xl font-bold tabular-nums text-[var(--on-surface)]">
-                {formatMinorUnits(transactionDetail.amountMinor, transactionDetail.currency)}
-              </p>
-              <p className="text-xs text-[var(--on-surface-variant)]">
-                {transactionDetail.organisationName} · {transactionDetail.beneficiary.firstName} {transactionDetail.beneficiary.lastName}
-              </p>
-              <dl className="grid gap-2 border-t border-[var(--outline-variant)] pt-3 text-sm"><div><dt className="text-[var(--on-surface-variant)]">Payment date</dt><dd>{new Date(transactionDetail.receivedAt).toLocaleString()}</dd></div>{transactionDetail.paymentReference && <div><dt className="text-[var(--on-surface-variant)]">Payment reference</dt><dd className="break-all font-mono text-xs">{transactionDetail.paymentReference}</dd></div>}</dl>
-              {transactionDetail.allocations.length > 0 && <div className="border-t border-[var(--outline-variant)] pt-3"><h2 className="text-sm font-semibold">Applied to</h2><ul className="mt-2 space-y-2">{transactionDetail.allocations.map((allocation) => <li key={allocation.id} className="flex justify-between gap-3 text-sm"><span>{allocation.feeNameSnapshot}</span><span className="font-semibold tabular-nums">{formatMinorUnits(allocation.amountMinor, transactionDetail.currency)}</span></li>)}</ul></div>}
-            </div>
-          </section>
+        {!advanceCreditLoading && view.kind === 'advance_credits' && advanceCreditBeneficiary && (
+          <AdvanceCreditPage
+            beneficiary={{ id: advanceCreditBeneficiary.beneficiary.id, firstName: advanceCreditBeneficiary.beneficiary.firstName, lastName: advanceCreditBeneficiary.beneficiary.lastName, organisationName: advanceCreditBeneficiary.beneficiary.organisationName }}
+            creditBalances={advanceCreditBalances}
+            creditHistory={advanceCreditHistory}
+            feeDefinitions={advanceFeeDefinitions}
+            loading={advanceCreditLoading}
+            error={advanceCreditError}
+            onBack={() => setView({ kind: 'beneficiary', beneficiaryId: view.beneficiaryId })}
+            onAddFunds={() => setView({ kind: 'advance_funds', beneficiaryId: view.beneficiaryId })}
+          />
+        )}
+
+        {!advanceCreditLoading && view.kind === 'advance_funds' && advanceCreditBeneficiary && (
+          <AdvanceFundsPage
+            beneficiary={{ id: advanceCreditBeneficiary.beneficiary.id, firstName: advanceCreditBeneficiary.beneficiary.firstName, lastName: advanceCreditBeneficiary.beneficiary.lastName, organisationName: advanceCreditBeneficiary.beneficiary.organisationName }}
+            creditBalances={advanceCreditBalances}
+            feeDefinitions={advanceFeeDefinitions}
+            onBack={() => setView({ kind: 'advance_credits', beneficiaryId: view.beneficiaryId })}
+            onSubmit={(input) => {
+              setAdvanceFundingDraft({ amountMinor: input.amountMinor, distribution: input.distribution.map((d) => ({ creditCategory: null, feeDefinitionId: d.feeDefinitionId, amountMinor: d.amountMinor, currency: 'GHS' })) });
+              setView({ kind: 'advance_funding_review', beneficiaryId: view.beneficiaryId });
+            }}
+            busy={false}
+            error={null}
+          />
+        )}
+
+        {!advanceCreditLoading && view.kind === 'advance_funding_review' && advanceCreditBeneficiary && advanceFundingDraft && (
+          <AdvanceFundingReviewPage
+            amountMinor={advanceFundingDraft.amountMinor}
+            payerContributionMinor={advanceFundingBreakdown?.payerContributionMinor ?? '0'}
+            grossChargeMinor={advanceFundingBreakdown?.grossChargeAmountMinor ?? advanceFundingDraft.amountMinor}
+            organisationContributionMinor={advanceFundingBreakdown?.organisationContributionMinor ?? '0'}
+            organisationNetMinor={advanceFundingBreakdown?.organisationNetMinor ?? '0'}
+            platformGrossMinor={advanceFundingBreakdown?.platformGrossMinor ?? '0'}
+            distribution={advanceFundingDraft.distribution}
+            feeDefinitions={advanceFeeDefinitions}
+            onBack={() => setView({ kind: 'advance_funds', beneficiaryId: view.beneficiaryId })}
+            onConfirm={async () => {
+              if (!advanceFundingDraft) return;
+              setAdvanceFundingBusy(true);
+              setAdvanceFundingError(null);
+              try {
+                const result = await initiatePortalCreditFunding({ beneficiaryId: view.beneficiaryId, amountMinor: advanceFundingDraft.amountMinor, idempotencyKey: `advance-${Date.now()}`, distribution: advanceFundingDraft.distribution.map((d) => ({ amountMinor: d.amountMinor, feeDefinitionId: d.feeDefinitionId })) }, token);
+                setAdvanceFundingBreakdown(result);
+                if (result.checkoutUrl) {
+                  window.location.href = result.checkoutUrl;
+                } else {
+                  setView({ kind: 'advance_credits', beneficiaryId: view.beneficiaryId });
+                }
+              } catch (e) {
+                setAdvanceFundingError(e instanceof Error ? e.message : 'Funding failed');
+              } finally {
+                setAdvanceFundingBusy(false);
+              }
+            }}
+            busy={advanceFundingBusy}
+            error={advanceFundingError}
+          />
+        )}
+
+        {!advanceCreditOverviewLoading && view.kind === 'advance_credit_overview' && (
+          <AdvanceCreditLanding
+            summaries={advanceCreditSummaries}
+            loading={advanceCreditOverviewLoading}
+            error={advanceCreditOverviewError}
+            onSelect={(beneficiaryId) => setView({ kind: 'advance_credits', beneficiaryId })}
+            onBack={() => setView({ kind: 'overview' })}
+          />
         )}
 
         {!loading && view.kind === 'access' && (
@@ -1046,10 +1151,12 @@ export function PortalApp() {
           </section>
         )}
       </main>
+      </div>
 
       {activeOrganisation && <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 flex justify-around border-t border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] py-2 md:hidden">
         <MobileNavBtn icon={<Home className="h-4 w-4" />} label="Overview" active={view.kind === 'overview'} onClick={() => setView({ kind: 'overview' })} />
         <MobileNavBtn icon={<Users className="h-4 w-4" />} label="Wards" active={view.kind === 'directory' || view.kind === 'beneficiary'} onClick={() => setView({ kind: 'directory' })} />
+        <MobileNavBtn icon={<CreditCard className="h-4 w-4" />} label="Advance Credit" active={view.kind === 'advance_credit_overview' || view.kind === 'advance_credits'} onClick={() => setView({ kind: 'advance_credit_overview' })} />
         {canViewPrimaryFinancialData && <MobileNavBtn icon={<Receipt className="h-4 w-4" />} label="Payments" active={view.kind === 'transactions' || view.kind === 'transaction_detail'} onClick={() => setView({ kind: 'transactions' })} />}
         {canViewPrimaryFinancialData && <MobileNavBtn icon={<FileText className="h-4 w-4" />} label="Access" active={view.kind === 'access'} onClick={() => setView({ kind: 'access' })} />}
       </nav>}

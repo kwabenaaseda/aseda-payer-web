@@ -1,24 +1,35 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
 :root {
-  --surface: #fcf9f8;
-  --surface-dim: #dcd9d9;
-  --surface-bright: #fcf9f8;
-  --surface-container-lowest: #ffffff;
-  --surface-container-low: #f6f3f2;
-  --surface-container: #f0eded;
-  --surface-container-high: #eae7e7;
-  --surface-container-highest: #e4e2e1;
-  --on-surface: #1b1c1c;
-  --on-surface-variant: #57423d;
-  --outline: #8b716c;
-  --outline-variant: #dec0b9;
-  --surface-tint: #a63a24;
-  --primary: #942e19;
-  --on-primary: #ffffff;
-  --primary-container: #b5452e;
-  --on-primary-container: #ffe5e0;
-  --inverse-primary: #ffb4a4;
+  /* Fees core color tokens — light mode */
+  --paper: #f8fafc;
+  --surface: #ffffff;
+  --ink: #0f172a;
+  --soft-ink: #475569;
+  --line: #e2e8f0;
+  --soft: #f1f5f9;
+  --terracotta: #b43a2b;
+  --terracotta-flash: #922d22;
+  --gold: #d49422;
+
+  /* Map existing Payer tokens to Fees values */
+  --surface-container-lowest: var(--surface);
+  --surface-container-low: var(--soft);
+  --surface-container: var(--soft);
+  --surface-container-high: var(--soft);
+  --surface-container-highest: var(--soft);
+  --on-surface: var(--ink);
+  --on-surface-variant: var(--soft-ink);
+  --outline: var(--line);
+  --outline-variant: var(--line);
+  --surface-tint: var(--soft);
+  --primary: var(--terracotta);
+  --on-primary: var(--paper);
+  --primary-container: var(--terracotta-flash);
+  --on-primary-container: var(--paper);
+  --inverse-primary: var(--terracotta);
   --secondary: #7c5800;
   --on-secondary: #ffffff;
   --secondary-container: #fdc352;
@@ -27,13 +38,14 @@
   --on-tertiary: #ffffff;
   --tertiary-container: #007a33;
   --on-tertiary-container: #a1ffad;
-  --error: #ba1a1a;
+  --error: var(--terracotta);
   --on-error: #ffffff;
-  --error-container: #ffdad6;
-  --on-error-container: #93000a;
-  --background: #fcf9f8;
-  --on-background: #1b1c1c;
-  --surface-variant: #e4e2e1;
+  --error-container: var(--soft);
+  --on-error-container: var(--terracotta);
+  --background: var(--paper);
+  --on-background: var(--ink);
+  --surface-variant: var(--soft);
+
   /* legacy aliases */
   --surface-low: var(--surface-container-low);
   --surface-high: var(--surface-container-high);
@@ -45,8 +57,225 @@
   --primary-container-legacy: var(--primary-container);
 }
 
+:root[data-theme='dark'] {
+  --canvas-obsidian: #090d16;
+  --canvas-slate: #0f172a;
+  --paper: var(--canvas-obsidian);
+  --surface: var(--canvas-slate);
+  --ink: #f1f5f9;
+  --soft-ink: #94a3b8;
+  --line: rgba(255, 255, 255, 0.14);
+  --soft: rgba(255, 255, 255, 0.06);
+  --terracotta: #b2432e;
+  --terracotta-flash: #b2432e;
+  --gold: #e0a23a;
+
+  --surface-container-lowest: var(--surface);
+  --surface-container-low: var(--soft);
+  --surface-container: var(--soft);
+  --surface-container-high: var(--soft);
+  --surface-container-highest: var(--soft);
+  --on-surface: var(--ink);
+  --on-surface-variant: var(--soft-ink);
+  --outline: var(--line);
+  --outline-variant: var(--line);
+  --surface-tint: var(--soft);
+  --primary: var(--terracotta);
+  --on-primary: var(--paper);
+  --primary-container: var(--terracotta-flash);
+  --on-primary-container: var(--paper);
+  --inverse-primary: var(--terracotta);
+  --secondary: #e0a23a;
+  --on-secondary: #0f172a;
+  --secondary-container: rgba(224, 162, 58, 0.16);
+  --on-secondary-container: #e0a23a;
+  --tertiary: #2dd4bf;
+  --on-tertiary: #0f172a;
+  --tertiary-container: rgba(45, 212, 191, 0.16);
+  --on-tertiary-container: #2dd4bf;
+  --error: var(--terracotta);
+  --on-error: #ffffff;
+  --error-container: var(--soft);
+  --on-error-container: var(--terracotta);
+  --background: var(--paper);
+  --on-background: var(--ink);
+  --surface-variant: var(--soft);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --canvas-obsidian: #090d16;
+    --canvas-slate: #0f172a;
+    --paper: var(--canvas-obsidian);
+    --surface: var(--canvas-slate);
+    --ink: #f1f5f9;
+    --soft-ink: #94a3b8;
+    --line: rgba(255, 255, 255, 0.14);
+    --soft: rgba(255, 255, 255, 0.06);
+    --terracotta: #b2432e;
+    --terracotta-flash: #b2432e;
+    --gold: #e0a23a;
+
+    --surface-container-lowest: var(--surface);
+    --surface-container-low: var(--soft);
+    --surface-container: var(--soft);
+    --surface-container-high: var(--soft);
+    --surface-container-highest: var(--soft);
+    --on-surface: var(--ink);
+    --on-surface-variant: var(--soft-ink);
+    --outline: var(--line);
+    --outline-variant: var(--line);
+    --surface-tint: var(--soft);
+    --primary: var(--terracotta);
+    --on-primary: var(--paper);
+    --primary-container: var(--terracotta-flash);
+    --on-primary-container: var(--paper);
+    --inverse-primary: var(--terracotta);
+    --secondary: #e0a23a;
+    --on-secondary: #0f172a;
+    --secondary-container: rgba(224, 162, 58, 0.16);
+    --on-secondary-container: #e0a23a;
+    --tertiary: #2dd4bf;
+    --on-tertiary: #0f172a;
+    --tertiary-container: rgba(45, 212, 191, 0.16);
+    --on-tertiary-container: #2dd4bf;
+    --error: var(--terracotta);
+    --on-error: #ffffff;
+    --error-container: var(--soft);
+    --on-error-container: var(--terracotta);
+    --background: var(--paper);
+    --on-background: var(--ink);
+    --surface-variant: var(--soft);
+  }
+}
+
+@theme {
+  /* Colors — mapped to CSS custom properties that respond to data-theme */
+  --color-surface-container-lowest: var(--surface-container-lowest);
+  --color-surface-container-low: var(--surface-container-low);
+  --color-surface-container: var(--surface-container);
+  --color-surface-container-high: var(--surface-container-high);
+  --color-surface-container-highest: var(--surface-container-highest);
+  --color-on-surface: var(--on-surface);
+  --color-on-surface-variant: var(--on-surface-variant);
+  --color-outline: var(--outline);
+  --color-outline-variant: var(--outline-variant);
+  --color-surface-tint: var(--surface-tint);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-primary-container: var(--primary-container);
+  --color-on-primary-container: var(--on-primary-container);
+  --color-inverse-primary: var(--inverse-primary);
+  --color-secondary: var(--secondary);
+  --color-on-secondary: var(--on-secondary);
+  --color-secondary-container: var(--secondary-container);
+  --color-on-secondary-container: var(--on-secondary-container);
+  --color-tertiary: var(--tertiary);
+  --color-on-tertiary: var(--on-tertiary);
+  --color-tertiary-container: var(--tertiary-container);
+  --color-on-tertiary-container: var(--on-tertiary-container);
+  --color-error: var(--error);
+  --color-on-error: var(--on-error);
+  --color-error-container: var(--error-container);
+  --color-on-error-container: var(--on-error-container);
+  --color-background: var(--background);
+  --color-on-background: var(--on-background);
+  --color-surface-variant: var(--surface-variant);
+  --color-primary-fixed: var(--primary);
+  --color-on-primary-fixed-variant: var(--on-primary-fixed-variant);
+  --color-tertiary-fixed: var(--tertiary);
+  --color-on-tertiary-fixed-variant: var(--on-tertiary-fixed-variant);
+
+  /* Fees-specific color utilities */
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-soft-ink: var(--soft-ink);
+  --color-line: var(--line);
+  --color-soft: var(--soft);
+  --color-terracotta: var(--terracotta);
+  --color-terracotta-flash: var(--terracotta-flash);
+  --color-gold: var(--gold);
+
+  /* Typography */
+  --font-size-headline-lg: 2.25rem;
+  --line-height-headline-lg: 2.5rem;
+  --font-weight-headline-lg: 700;
+
+  --font-size-headline-md: 1.875rem;
+  --line-height-headline-md: 2.25rem;
+  --font-weight-headline-md: 700;
+
+  --font-size-headline-sm: 1.5rem;
+  --line-height-headline-sm: 1.75rem;
+  --font-weight-headline-sm: 700;
+
+  --font-size-title-lg: 1.25rem;
+  --line-height-title-lg: 1.75rem;
+  --font-weight-title-lg: 600;
+
+  --font-size-title-md: 1.125rem;
+  --line-height-title-md: 1.5rem;
+  --font-weight-title-md: 600;
+
+  --font-size-label-lg: 1rem;
+  --line-height-label-lg: 1.5rem;
+  --font-weight-label-lg: 600;
+
+  --font-size-label-md: 0.875rem;
+  --line-height-label-md: 1.25rem;
+  --font-weight-label-md: 600;
+
+  --font-size-label-sm: 0.75rem;
+  --line-height-label-sm: 1rem;
+  --font-weight-label-sm: 600;
+
+  --font-size-body-md: 1rem;
+  --line-height-body-md: 1.5rem;
+  --font-weight-body-md: 400;
+
+  --font-size-body-sm: 0.875rem;
+  --line-height-body-sm: 1.25rem;
+  --font-weight-body-sm: 400;
+
+  --font-size-display-lg: 3rem;
+  --line-height-display-lg: 3.5rem;
+  --font-weight-display-lg: 700;
+
+  /* Spacing */
+  --spacing-space-lg: 1.5rem;
+  --spacing-space-md: 1rem;
+  --spacing-space-xl: 2rem;
+  --spacing-space-sm: 0.5rem;
+  --spacing-gutter-desktop: 1.5rem;
+}
+
 body {
-  background-color: var(--surface);
+  background-color: var(--surface-container-lowest);
   color: var(--on-surface);
   font-family: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
+}
+
+html {
+  background: var(--background);
+}
+
+.theme-toggle {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+}
+
+.theme-toggle-mark {
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
 }
