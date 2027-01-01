@@ -7,6 +7,7 @@ import { BeneficiaryDirectoryPage } from '@/components/pages/beneficiary-directo
 import { PaymentAmountPage } from '@/components/pages/payment-amount';
 import { ObligationDetailsPage } from '@/components/pages/obligation-details';
 import { formatCalendarDate, formatCedi, formatDateTime, formatMinorUnits, minorToAmountInput, parseAmountToMinor } from '@/lib/format';
+import { parsePortalRoute, portalRouteToSearch } from '@/lib/portal-routes';
 import { formatPlainAmount } from '@/lib/format';
 import { allocationStatusInfo, dueStateLabel, obligationStatusInfo, paymentStatusInfo } from '@/lib/status';
 import {
@@ -843,6 +844,40 @@ describe('ordinary payments', () => {
     expect(resolveBody).toMatchObject({ action: 'retry', reason: 'Payer says the prompt failed' });
     expect(await screen.findByRole('heading', { name: 'Waiting for payment confirmation' })).toBeInTheDocument();
   });
+
+  it('does not offer the provider page when the checkout total disagrees with its own summary', async () => {
+    installPortalMock({
+      extra: [{
+        path: '/api/v1/portal/payments/checkout',
+        method: 'POST',
+        handle: () => jsonBody({
+          paymentRequestId: 10,
+          attemptId: 11,
+          providerReference: 'ASEDA-mismatch-123456',
+          status: 'pending',
+          amountMinor: '5100',
+          currency: 'GHS',
+          principalAmountMinor: '5000',
+          payerContributionMinor: '100',
+          organisationContributionMinor: '100',
+          organisationNetMinor: '4900',
+          platformGrossMinor: '200',
+          grossChargeAmountMinor: '5200',
+          obligationAmountMinor: '5000',
+          platformFeeMinor: '100',
+          checkoutUrl: 'https://checkout.paystack.com/mismatch',
+        }),
+      }],
+    });
+    render(<PortalApp />);
+    await screen.findByRole('heading', { name: 'Welcome back' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Pay' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Continue to payment/ }));
+    await screen.findByRole('heading', { name: 'How much are you paying?' });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to payment summary' }));
+    expect(await screen.findByText(/does not match its own summary/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Review before you pay' })).not.toBeInTheDocument();
+  });
 });
 
 describe('payments and receipts', () => {
@@ -1291,5 +1326,126 @@ describe('access and permissions', () => {
     fireEvent.click(screen.getByRole('button', { name: /Ama Mensah/ }));
     expect(await screen.findByText('Beneficiary could not be loaded')).toBeInTheDocument();
     expect(within(screen.getByRole('alert')).getByText('Beneficiary unavailable.')).toBeInTheDocument();
+  });
+});
+
+describe('screen links and browser history', () => {
+  it('round-trips screen links and rejects unknown or malformed links', () => {
+    expect(portalRouteToSearch({ view: 'overview' })).toBe('');
+    expect(parsePortalRoute('')).toEqual({ view: 'overview' });
+    expect(portalRouteToSearch({ view: 'beneficiary', beneficiaryId: 7 })).toBe('?view=beneficiary&beneficiaryId=7');
+    expect(parsePortalRoute('?view=beneficiary&beneficiaryId=7')).toEqual({ view: 'beneficiary', beneficiaryId: 7 });
+    const creditStatus = portalRouteToSearch({ view: 'payment-status', reference: 'ASEDA-unresolved-123456', purpose: 'credit' });
+    expect(parsePortalRoute(creditStatus)).toEqual({ view: 'payment-status', reference: 'ASEDA-unresolved-123456', purpose: 'credit' });
+    expect(parsePortalRoute('?view=payment-status&reference=ASEDA-unresolved-123456')).toEqual({
+      view: 'payment-status',
+      reference: 'ASEDA-unresolved-123456',
+      purpose: 'unknown',
+    });
+    expect(parsePortalRoute('?view=beneficiary&beneficiaryId=0')).toBeNull();
+    expect(parsePortalRoute('?view=beneficiary&beneficiaryId=abc')).toBeNull();
+    expect(parsePortalRoute('?view=payment-status&reference=not-a-reference')).toBeNull();
+    expect(parsePortalRoute('?view=nowhere')).toBeNull();
+    expect(parsePortalRoute('?paymentReference=ASEDA-unresolved-123456')).toBeNull();
+  });
+
+  it('opens a linked beneficiary directly after sign-in', async () => {
+    window.history.replaceState({}, '', '/?view=beneficiary&beneficiaryId=7');
+    installPortalMock();
+    render(<PortalApp />);
+    expect(await screen.findByRole('heading', { name: 'Ama Mensah', level: 1 })).toBeInTheDocument();
+    expect(window.location.search).toBe('?view=beneficiary&beneficiaryId=7');
+  });
+
+  it('opens a linked payment screen and steps back through the fee to the beneficiary', async () => {
+    window.history.replaceState({}, '', '/?view=payment&obligationId=9');
+    installPortalMock();
+    render(<PortalApp />);
+    expect(await screen.findByRole('heading', { name: 'How much are you paying?' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to fee' }));
+    expect(await screen.findByRole('heading', { name: 'Term fee' })).toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toBe('?view=obligation&obligationId=9'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Ama Mensah' }));
+    expect(await screen.findByRole('heading', { name: 'Ama Mensah', level: 1 })).toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toBe('?view=beneficiary&beneficiaryId=7'));
+  });
+
+  it('opens a linked advance funding screen with the credit account loaded', async () => {
+    window.history.replaceState({}, '', '/?view=advance-credit-fund&beneficiaryId=7');
+    installPortalMock();
+    render(<PortalApp />);
+    expect(await screen.findByRole('heading', { name: 'Add advance funds' })).toBeInTheDocument();
+    expect(window.location.search).toBe('?view=advance-credit-fund&beneficiaryId=7');
+  });
+
+  it('sends a secondary contact from a linked payment or funding screen to the read-only record', async () => {
+    window.history.replaceState({}, '', '/?view=payment&obligationId=9');
+    installPortalMock({
+      obligationDetail: makeObligationDetail({ accessProfile: 'secondary_balance_and_obligations' }),
+    });
+    render(<PortalApp />);
+    expect(await screen.findByRole('heading', { name: 'Term fee' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'How much are you paying?' })).not.toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toBe('?view=obligation&obligationId=9'));
+  });
+
+  it('blocks a linked funding screen for a secondary contact', async () => {
+    window.history.replaceState({}, '', '/?view=advance-credit-fund&beneficiaryId=7');
+    installPortalMock({
+      beneficiaryDetail: makeBeneficiaryDetail({
+        beneficiary: { ...makeBeneficiaryDetail().beneficiary, accessProfile: 'secondary_balance_and_obligations' },
+      }),
+    });
+    render(<PortalApp />);
+    expect(await screen.findByRole('heading', { name: 'Advance credit', level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Add advance funds' })).not.toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toBe('?view=advance-credit-account&beneficiaryId=7'));
+  });
+
+  it('keeps the link in the URL and follows browser navigation between screens', async () => {
+    installPortalMock();
+    render(<PortalApp />);
+    await screen.findByRole('heading', { name: 'Welcome back' });
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Beneficiaries' })[0]);
+    await screen.findByRole('heading', { name: 'Beneficiaries' });
+    await waitFor(() => expect(window.location.search).toBe('?view=beneficiaries'));
+
+    fireEvent.click(screen.getByRole('button', { name: /Ama Mensah/ }));
+    expect(await screen.findByRole('heading', { name: 'Ama Mensah', level: 1 })).toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toBe('?view=beneficiary&beneficiaryId=7'));
+
+    window.history.replaceState({}, '', '/?view=beneficiaries');
+    fireEvent.popState(window);
+    expect(await screen.findByRole('heading', { name: 'Beneficiaries' })).toBeInTheDocument();
+
+    window.history.replaceState({}, '', '/');
+    fireEvent.popState(window);
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+  });
+
+  it('returns to the overview and fixes the URL for an unrecognised link', async () => {
+    window.history.replaceState({}, '', '/?view=nowhere');
+    installPortalMock();
+    render(<PortalApp />);
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toBe(''));
+  });
+
+  it('clears a screen link when the organisation is switched', async () => {
+    window.history.replaceState({}, '', '/?view=beneficiary&beneficiaryId=7');
+    installPortalMock();
+    render(<PortalApp />);
+    await screen.findByRole('heading', { name: 'Ama Mensah', level: 1 });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Beneficiaries' })[0]);
+    await screen.findByRole('heading', { name: 'Beneficiaries' });
+    fireEvent.click(screen.getByRole('button', { name: /North School/ }));
+    expect(await screen.findByRole('heading', { name: 'Choose your organisation' })).toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toBe(''));
+    fireEvent.click(screen.getByRole('button', { name: 'South School' }));
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toBe(''));
   });
 });

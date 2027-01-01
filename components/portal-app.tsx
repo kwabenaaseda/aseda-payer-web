@@ -26,6 +26,12 @@ import { AdvanceFundingReviewPage } from '@/components/pages/advance-funding-rev
 import { AdvanceFundingHandoffPage } from '@/components/pages/advance-funding-handoff';
 import { AccessPage } from '@/components/pages/access';
 import { formatDateTime } from '@/lib/format';
+import {
+  parsePortalRoute,
+  portalRouteToSearch,
+  PROVIDER_REFERENCE_PATTERN,
+  type PortalRoute,
+} from '@/lib/portal-routes';
 import type { FundingDraft, PortalCreditSummary } from '@/lib/portal-types';
 import {
   getOtpDeliveryChannels,
@@ -80,8 +86,9 @@ type PortalView =
   | { kind: 'overview' }
   | { kind: 'directory' }
   | { kind: 'beneficiary'; beneficiaryId: number; back: ReturnTarget }
-  | { kind: 'obligation'; obligationId: number; back: ReturnTarget }
-  | { kind: 'payment_amount'; obligation: PortalObligationDetail; back: ReturnTarget }
+  // null back means the screen was opened from a link; its parent is derived from the loaded record.
+  | { kind: 'obligation'; obligationId: number; back: ReturnTarget | null }
+  | { kind: 'payment_amount'; obligationId: number; back: ReturnTarget | null }
   | { kind: 'payment_handoff'; checkout: PortalCheckoutResult; obligation: PortalObligationDetail }
   | {
       kind: 'payment_status';
@@ -114,7 +121,6 @@ const TRANSACTIONS_PAGE_SIZE = 20;
 const CREDIT_HISTORY_PAGE_SIZE = 20;
 const MAX_STATUS_CHECKS = 12;
 const STATUS_POLL_INTERVAL_MS = 4000;
-const PROVIDER_REFERENCE_PATTERN = /^ASEDA-[A-Za-z0-9-]{8,190}$/;
 const PAYSTACK_ORIGIN = 'https://checkout.paystack.com';
 
 function newKey(prefix: string): string {
@@ -152,6 +158,97 @@ function backToOverview(): ReturnTarget {
 
 function beneficiaryView(beneficiaryId: number, back: ReturnTarget): PortalView {
   return { kind: 'beneficiary', beneficiaryId, back };
+}
+
+function clearPortalUrl() {
+  window.history.replaceState({}, '', window.location.pathname);
+}
+
+/** Returns the link for a screen, or null for in-progress screens that should not be linked to. */
+function viewToRoute(view: PortalView): PortalRoute | null {
+  switch (view.kind) {
+    case 'overview':
+      return { view: 'overview' };
+    case 'directory':
+      return { view: 'beneficiaries' };
+    case 'beneficiary':
+      return { view: 'beneficiary', beneficiaryId: view.beneficiaryId };
+    case 'obligation':
+      return { view: 'obligation', obligationId: view.obligationId };
+    case 'payment_amount':
+      return { view: 'payment', obligationId: view.obligationId };
+    case 'payment_status':
+      if (!PROVIDER_REFERENCE_PATTERN.test(view.providerReference)) return null;
+      return { view: 'payment-status', reference: view.providerReference, purpose: view.purpose };
+    case 'transactions':
+      return { view: 'payments' };
+    case 'transaction_detail':
+      return { view: 'transaction', paymentId: view.paymentId };
+    case 'credit_overview':
+      return { view: 'advance-credit' };
+    case 'credit_account':
+      return { view: 'advance-credit-account', beneficiaryId: view.beneficiaryId };
+    case 'credit_fund':
+      return { view: 'advance-credit-fund', beneficiaryId: view.beneficiaryId };
+    case 'access':
+      return { view: 'access' };
+    default:
+      return null;
+  }
+}
+
+function routeToView(route: PortalRoute): PortalView {
+  switch (route.view) {
+    case 'overview':
+      return { kind: 'overview' };
+    case 'beneficiaries':
+      return { kind: 'directory' };
+    case 'beneficiary':
+      return { kind: 'beneficiary', beneficiaryId: route.beneficiaryId, back: { label: 'Beneficiaries', view: { kind: 'directory' } } };
+    case 'obligation':
+      return { kind: 'obligation', obligationId: route.obligationId, back: null };
+    case 'payment':
+      return { kind: 'payment_amount', obligationId: route.obligationId, back: null };
+    case 'payment-status':
+      return {
+        kind: 'payment_status',
+        providerReference: route.reference,
+        purpose: route.purpose,
+        back: route.purpose === 'credit' ? { label: 'Back to advance credit', view: { kind: 'credit_overview' } } : backToOverview(),
+        creditAccount: route.purpose === 'credit' ? { label: 'View advance credit', view: { kind: 'credit_overview' } } : undefined,
+      };
+    case 'payments':
+      return { kind: 'transactions' };
+    case 'transaction':
+      return {
+        kind: 'transaction_detail',
+        paymentId: route.paymentId,
+        back: { label: 'Back to payments', view: { kind: 'transactions' } },
+      };
+    case 'advance-credit':
+      return { kind: 'credit_overview' };
+    case 'advance-credit-account':
+      return {
+        kind: 'credit_account',
+        beneficiaryId: route.beneficiaryId,
+        back: { label: 'Back to advance credit', view: { kind: 'credit_overview' } },
+      };
+    case 'advance-credit-fund':
+      return {
+        kind: 'credit_fund',
+        beneficiaryId: route.beneficiaryId,
+        back: { label: 'Back to advance credit', view: { kind: 'credit_overview' } },
+        initialDraft: null,
+      };
+    case 'access':
+      return { kind: 'access' };
+  }
+}
+
+/** The screen described by the current browser URL, when the URL is a recognised portal link. */
+function viewFromLocation(): PortalView | null {
+  const route = parsePortalRoute(window.location.search);
+  return route ? routeToView(route) : null;
 }
 
 export function PortalApp() {
@@ -313,12 +410,14 @@ export function PortalApp() {
     setOrganisations([]);
     setActiveOrganisation(null);
     clearOrgData();
+    clearPortalUrl();
     setAuthError(message ?? 'Your session has ended. Sign in again to continue.');
     setView({ kind: 'auth_phone' });
   }
 
   function resetToOrganisationSelect(message: string) {
     clearOrgData();
+    clearPortalUrl();
     setActiveOrganisation(null);
     setSessionError(message);
     setView({ kind: 'organisation_select' });
@@ -350,6 +449,27 @@ export function PortalApp() {
     }
   }, []);
 
+  // Keep the browser URL on the current screen so main screens can be linked to and the
+  // browser's back/forward buttons move between screens instead of leaving the portal.
+  useEffect(() => {
+    if (!person || !activeOrganisation) return;
+    const route = viewToRoute(view);
+    if (!route) return;
+    const next = portalRouteToSearch(route);
+    if (window.location.search === next) return;
+    window.history.pushState({ portalRoute: next }, '', `${window.location.pathname}${next}`);
+  }, [view, person, activeOrganisation]);
+
+  useEffect(() => {
+    if (!person || !activeOrganisation) return;
+    const onPopState = () => {
+      const route = parsePortalRoute(window.location.search);
+      if (route) setView(routeToView(route));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [person, activeOrganisation]);
+
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -364,7 +484,7 @@ export function PortalApp() {
         setOrganisations(result.organisations);
         const selected = result.organisations.find((item) => item.organisationId === me.activeOrganisationId) ?? null;
         setActiveOrganisation(selected);
-        setView(selected ? { kind: 'overview' } : { kind: 'organisation_select' });
+        setView(selected ? viewFromLocation() ?? { kind: 'overview' } : { kind: 'organisation_select' });
       } catch (err) {
         if (!active) return;
         if (authenticatedPerson) {
@@ -480,7 +600,7 @@ export function PortalApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [person, activeOrganisation, token, beneficiaryId, beneficiaryKey]);
 
-  const obligationId = view.kind === 'obligation' ? view.obligationId : null;
+  const obligationId = view.kind === 'obligation' || view.kind === 'payment_amount' ? view.obligationId : null;
   useEffect(() => {
     if (!person || !activeOrganisation || obligationId === null) return;
     let alive = true;
@@ -495,7 +615,8 @@ export function PortalApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [person, activeOrganisation, token, obligationId, obligationKey]);
 
-  const paymentCreditBeneficiaryId = view.kind === 'payment_amount' ? view.obligation.beneficiary.id : null;
+  const paymentCreditBeneficiaryId =
+    view.kind === 'payment_amount' && obligationDetail?.id === view.obligationId ? obligationDetail.beneficiary.id : null;
   useEffect(() => {
     if (!person || !activeOrganisation || paymentCreditBeneficiaryId === null) return;
     let alive = true;
@@ -653,7 +774,8 @@ export function PortalApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [person, activeOrganisation, token, view, creditOverviewKey]);
 
-  const creditAccountBeneficiaryId = view.kind === 'credit_account' ? view.beneficiaryId : null;
+  const creditAccountBeneficiaryId =
+    view.kind === 'credit_account' || view.kind === 'credit_fund' ? view.beneficiaryId : null;
   useEffect(() => {
     if (!person || !activeOrganisation || creditAccountBeneficiaryId === null) return;
     let alive = true;
@@ -733,6 +855,21 @@ export function PortalApp() {
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [person, activeOrganisation, token, view, accessKey]);
+
+  // A link can point straight at the payment or funding forms; send contacts without payment
+  // access back to the read-only record they came from.
+  useEffect(() => {
+    if (view.kind !== 'payment_amount' || !obligationDetail || obligationDetail.id !== view.obligationId) return;
+    if (obligationDetail.accessProfile === 'primary_financial') return;
+    setView({ kind: 'obligation', obligationId: view.obligationId, back: view.back });
+  }, [view, obligationDetail]);
+
+  useEffect(() => {
+    if (view.kind !== 'credit_fund' || !creditAccount) return;
+    if (creditAccount.beneficiary.beneficiary.id !== view.beneficiaryId) return;
+    if (creditAccount.beneficiary.beneficiary.accessProfile === 'primary_financial') return;
+    setView({ kind: 'credit_account', beneficiaryId: view.beneficiaryId, back: view.back });
+  }, [view, creditAccount]);
 
   const fundingCurrency = useMemo(() => {
     const activeDefinition = fundingFeeDefinitions.find((definition) => definition.status === 'active');
@@ -839,7 +976,7 @@ export function PortalApp() {
         setOrganisations(organisationResult.organisations);
         const selected = organisationResult.organisations.find((item) => item.organisationId === me.activeOrganisationId) ?? null;
         setActiveOrganisation(selected);
-        setView(selected ? { kind: 'overview' } : { kind: 'organisation_select' });
+        setView(selected ? viewFromLocation() ?? { kind: 'overview' } : { kind: 'organisation_select' });
       } catch (err) {
         applyRequestError(err, setSessionError);
       } finally {
@@ -859,6 +996,7 @@ export function PortalApp() {
     setOrganisations([]);
     setActiveOrganisation(null);
     clearOrgData();
+    clearPortalUrl();
     setSessionError('');
     setView({ kind: 'auth_phone' });
   }
@@ -878,16 +1016,20 @@ export function PortalApp() {
     });
   }
 
-  function openPaymentAmount(obligation: PortalObligationDetail, back: ReturnTarget) {
+  function openPaymentAmount(obligationIdToPay: number, back: ReturnTarget) {
     setPaymentError('');
     setPaymentCredit(null);
     setPaymentCreditError(false);
-    setView({ kind: 'payment_amount', obligation, back });
+    setView({ kind: 'payment_amount', obligationId: obligationIdToPay, back });
   }
 
   async function handleStartPayment(submission: PaymentAmountSubmission) {
     if (view.kind !== 'payment_amount') return;
-    const obligation = view.obligation;
+    const obligation = obligationDetail?.id === view.obligationId ? obligationDetail : null;
+    if (!obligation) {
+      setPaymentError('The fee could not be loaded. Go back and try again.');
+      return;
+    }
     if (BigInt(submission.amountMinor) <= 0n || BigInt(submission.amountMinor) > BigInt(obligation.outstandingMinor)) {
       setPaymentError('Enter an amount greater than zero and no more than the outstanding balance.');
       return;
@@ -909,6 +1051,12 @@ export function PortalApp() {
       );
       if (checkout.principalAmountMinor !== submission.amountMinor) {
         throw new Error('We could not confirm the payment summary from the payment service. Check your payment history before trying again.');
+      }
+      if (checkout.currency !== obligation.currency) {
+        throw new Error('The payment service returned a different currency for this fee. Check your payment history before trying again.');
+      }
+      if (checkout.grossChargeAmountMinor !== checkout.amountMinor) {
+        throw new Error('The payment service returned a total that does not match its own summary. Check your payment history before trying again.');
       }
       if (!PROVIDER_REFERENCE_PATTERN.test(checkout.providerReference)) {
         throw new Error('The payment reference could not be verified.');
@@ -1071,6 +1219,15 @@ export function PortalApp() {
       );
       if (!PROVIDER_REFERENCE_PATTERN.test(result.providerReference)) {
         throw new Error('The payment reference could not be verified.');
+      }
+      if (result.principalAmountMinor !== view.draft.amountMinor) {
+        throw new Error('We could not confirm the funding summary from the payment service. Check your advance credit status before trying again.');
+      }
+      if (fundingCurrency !== null && result.currency !== fundingCurrency) {
+        throw new Error('The payment service returned a different currency for this funding. Check your advance credit status before trying again.');
+      }
+      if (result.grossChargeAmountMinor !== result.amountMinor) {
+        throw new Error('The payment service returned a total that does not match its own summary. Check your advance credit status before trying again.');
       }
       setFundingHandoffError('');
       setView({ kind: 'credit_handoff', beneficiaryId: view.beneficiaryId, result });
@@ -1469,37 +1626,52 @@ export function PortalApp() {
           />
         );
 
-      case 'obligation':
+      case 'obligation': {
         if (obligationLoading && !obligationDetail) return <LoadingCard label="Loading fee" rows={2} />;
         if (obligationError) return <ErrorNotice title="Fee could not be loaded" message={obligationError} onRetry={() => setObligationKey((key) => key + 1)} />;
-        if (!obligationDetail) return <LoadingCard label="Loading fee" rows={2} />;
+        if (!obligationDetail || obligationDetail.id !== view.obligationId) return <LoadingCard label="Loading fee" rows={2} />;
+        const feeBeneficiary = obligationDetail.beneficiary;
+        const feeBack: ReturnTarget = view.back ?? {
+          label: `Back to ${feeBeneficiary.firstName} ${feeBeneficiary.lastName}`,
+          view: beneficiaryView(feeBeneficiary.id, { label: 'Beneficiaries', view: { kind: 'directory' } }),
+        };
+        const feeView: PortalView = { kind: 'obligation', obligationId: view.obligationId, back: feeBack };
         return (
           <ObligationDetailsPage
             obligation={obligationDetail}
             canViewPrimaryFinancialData={obligationDetail.accessProfile === 'primary_financial'}
-            onBack={() => setView(view.back.view)}
-            onStartPayment={() => openPaymentAmount(obligationDetail, { label: 'Back to fee', view })}
+            onBack={() => setView(feeBack.view)}
+            onStartPayment={() => openPaymentAmount(obligationDetail.id, { label: 'Back to fee', view: feeView })}
             onOpenReceipt={(paymentId) => setView({
               kind: 'transaction_detail',
               paymentId,
-              back: { label: 'Back to fee', view },
+              back: { label: 'Back to fee', view: feeView },
             })}
           />
         );
+      }
 
-      case 'payment_amount':
+      case 'payment_amount': {
+        if (obligationLoading && !obligationDetail) return <LoadingCard label="Loading fee" rows={2} />;
+        if (obligationError) return <ErrorNotice title="Fee could not be loaded" message={obligationError} onRetry={() => setObligationKey((key) => key + 1)} />;
+        if (!obligationDetail || obligationDetail.id !== view.obligationId) return <LoadingCard label="Loading fee" rows={2} />;
+        const amountBack: ReturnTarget = view.back ?? {
+          label: 'Back to fee',
+          view: { kind: 'obligation', obligationId: view.obligationId, back: null },
+        };
         return (
           <PaymentAmountPage
-            obligation={view.obligation}
+            obligation={obligationDetail}
             creditBalances={paymentCredit}
             creditError={paymentCreditError}
             onRetryCredit={() => setPaymentCreditKey((key) => key + 1)}
             busy={paymentBusy}
             error={paymentError}
-            onBack={() => setView(view.back.view)}
+            onBack={() => setView(amountBack.view)}
             onSubmit={(submission) => void handleStartPayment(submission)}
           />
         );
+      }
 
       case 'payment_handoff':
         return (
@@ -1716,6 +1888,7 @@ export function PortalApp() {
           activeOrganisation={activeOrganisation}
           onSwitchOrganisation={() => {
             clearOrgData();
+            clearPortalUrl();
             setActiveOrganisation(null);
             setView({ kind: 'organisation_select' });
             setSessionError('');
