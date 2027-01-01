@@ -5,13 +5,9 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { BrandMark } from '@/components/ui/brand-logo';
 
 type TopNavBarProps = {
-  person: { phoneE164: string };
   activeOrganisation?: { name: string } | null;
   onSwitchOrganisation: () => void;
   onLogout: () => void;
-  activeView: string;
-  onNavigate: (view: string) => void;
-  canViewPrimaryFinancialData?: boolean;
 };
 
 export function TopNavBar({

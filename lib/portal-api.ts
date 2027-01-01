@@ -273,7 +273,13 @@ export function getPortalObligation(obligationId: number, token?: string) {
   return portalRequest<PortalObligationDetail>(`/api/v1/portal/obligations/${obligationId}`, {}, token);
 }
 
-export function initiatePortalCheckout(input: { obligationId: number; amountMinor: string; idempotencyKey: string; creditAllocation?: { creditCategory: 'feeding' | 'tuition' | 'stationery' | 'general'; amountMinor: string; feeDefinitionId?: number } }, token?: string) {
+export type PortalCreditAllocationInput = {
+  creditCategory: 'feeding' | 'tuition' | 'stationery' | 'general';
+  amountMinor: string;
+  feeDefinitionId?: number;
+};
+
+export function initiatePortalCheckout(input: { obligationId: number; amountMinor: string; idempotencyKey: string; creditAllocation?: PortalCreditAllocationInput }, token?: string) {
   return portalRequest<PortalCheckoutResult>('/api/v1/portal/payments/checkout', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
   }, token);
@@ -322,8 +328,28 @@ export function getPortalCreditHistory(params: { beneficiaryId: number; creditTy
   return portalRequest<{ entries: PortalCreditHistoryEntry[]; nextCursor: string | null }>(`/api/v1/portal/credit/history?${qs.toString()}`, {}, token);
 }
 
+export type PortalCreditFundingResult = {
+  paymentRequestId: number;
+  attemptId: number;
+  providerReference: string;
+  status: string;
+  amountMinor: string;
+  currency: string;
+  principalAmountMinor: string;
+  payerContributionMinor: string;
+  organisationContributionMinor: string;
+  organisationNetMinor: string;
+  platformGrossMinor: string;
+  grossChargeAmountMinor: string;
+  platformFeeMinor: string;
+  checkoutUrl?: string;
+  distribution: Array<{ creditCategory: string | null; feeDefinitionId: number | null; amountMinor: string; currency: string }>;
+};
+
 export function initiatePortalCreditFunding(input: { beneficiaryId: number; amountMinor: string; idempotencyKey: string; distribution: Array<{ amountMinor: string; feeDefinitionId: number | null }> }, token?: string) {
-  return portalRequest<{ paymentRequestId: number; attemptId: number; providerReference: string; status: string; amountMinor: string; currency: string; principalAmountMinor: string; payerContributionMinor: string; organisationContributionMinor: string; organisationNetMinor: string; platformGrossMinor: string; grossChargeAmountMinor: string; platformFeeMinor: string; checkoutUrl?: string; distribution: Array<{ creditCategory: string | null; feeDefinitionId: number | null; amountMinor: string; currency: string }> }>('/api/v1/portal/credit/fund', { method: 'POST', body: JSON.stringify(input) }, token);
+  return portalRequest<PortalCreditFundingResult>('/api/v1/portal/credit/fund', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+  }, token);
 }
 
 export function getPortalFeeDefinitions(beneficiaryId: number, token?: string) {
