@@ -3,6 +3,9 @@
 import { ArrowLeft } from 'lucide-react';
 import { formatCedi } from '@/lib/format';
 import type { PortalFeeDefinition } from '@/lib/portal-api';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Notice } from '@/components/ui/notice';
 
 type AdvanceFundingReviewPageProps = {
   amountMinor: string;
@@ -27,40 +30,53 @@ function distributionLabel(d: { creditCategory: string | null; feeDefinitionId: 
   return 'General credit (unallocated)';
 }
 
-export function AdvanceFundingReviewPage({ amountMinor, payerContributionMinor, grossChargeMinor, organisationContributionMinor, organisationNetMinor, platformGrossMinor, distribution, feeDefinitions, onBack, onConfirm, busy, error }: AdvanceFundingReviewPageProps) {
+export function AdvanceFundingReviewPage({ amountMinor, payerContributionMinor, grossChargeMinor, distribution, feeDefinitions, onBack, onConfirm, busy, error }: AdvanceFundingReviewPageProps) {
   return (
-    <section className="space-y-space-lg">
-      <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)]">
-        <ArrowLeft className="h-3.5 w-3.5" /> Back
-      </button>
-      <h1 className="font-headline-lg text-headline-lg text-[var(--on-surface)]">Advance Funding Review</h1>
-
-      {error && <div role="alert" className="rounded-2xl border border-[var(--error)] bg-[var(--error-container)] p-4 text-sm text-[var(--on-error-container)]">{error}</div>}
-
-      <div className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-5 space-y-3">
-        <div className="flex justify-between text-sm"><span className="text-[var(--on-surface-variant)]">Principal funded</span><span className="font-semibold">{formatCedi(amountMinor, 'GHS')}</span></div>
-        <div className="flex justify-between text-sm"><span className="text-[var(--on-surface-variant)]">Payer contribution (2%)</span><span className="font-semibold">{formatCedi(payerContributionMinor, 'GHS')}</span></div>
-        <div className="flex justify-between text-sm font-bold border-t border-[var(--outline-variant)] pt-3"><span>Total charged</span><span>{formatCedi(grossChargeMinor, 'GHS')}</span></div>
-      </div>
-
-      <div className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-5 space-y-2">
-        <p className="text-sm font-semibold text-[var(--on-surface)]">Credit distribution</p>
-        {distribution.map((d, i) => (
-          <div key={i} className="flex justify-between text-sm">
-            <span className="text-[var(--on-surface-variant)]">{distributionLabel(d, feeDefinitions)}</span>
-            <span className="font-semibold">{formatCedi(d.amountMinor, d.currency)}</span>
-          </div>
-        ))}
-      </div>
-
+    <div className="flex flex-col gap-6">
       <button
         type="button"
-        disabled={busy}
-        onClick={onConfirm}
-        className="w-full rounded-xl bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+        onClick={onBack}
+        className="inline-flex w-fit items-center gap-1.5 rounded-control px-1 py-1 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:text-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
       >
-        {busy ? 'Processing…' : 'Confirm and pay'}
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
       </button>
-    </section>
+
+      <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Advance Funding Review</h1>
+
+      {error && <Notice tone="danger" role="alert">{error}</Notice>}
+
+      <Card className="p-5 sm:p-6">
+        <dl className="flex flex-col divide-y divide-line">
+          <div className="flex items-center justify-between gap-4 py-3">
+            <dt className="text-sm text-ink-2">Principal funded</dt>
+            <dd className="text-sm font-semibold tabular-nums text-ink">{formatCedi(amountMinor, 'GHS')}</dd>
+          </div>
+          <div className="flex items-center justify-between gap-4 py-3">
+            <dt className="text-sm text-ink-2">Payer contribution (2%)</dt>
+            <dd className="text-sm font-semibold tabular-nums text-ink">{formatCedi(payerContributionMinor, 'GHS')}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-4 pt-3.5">
+            <dt className="text-base font-semibold text-ink">Total charged</dt>
+            <dd className="text-lg font-semibold tabular-nums text-ink">{formatCedi(grossChargeMinor, 'GHS')}</dd>
+          </div>
+        </dl>
+      </Card>
+
+      <Card className="p-5 sm:p-6">
+        <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-ink-2">Credit distribution</h2>
+        <ul className="mt-3 flex flex-col divide-y divide-line">
+          {distribution.map((d, i) => (
+            <li key={i} className="flex items-center justify-between gap-4 py-3 text-sm">
+              <span className="min-w-0 truncate text-ink-2">{distributionLabel(d, feeDefinitions)}</span>
+              <span className="shrink-0 font-semibold tabular-nums text-ink">{formatCedi(d.amountMinor, d.currency)}</span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      <Button type="button" size="lg" disabled={busy} onClick={onConfirm} className="w-full sm:w-auto sm:self-start sm:px-8">
+        {busy ? 'Processing…' : 'Confirm and pay'}
+      </Button>
+    </div>
   );
 }

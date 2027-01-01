@@ -1,6 +1,7 @@
 'use client';
 
 import { Home, Users, Receipt, CreditCard, ShieldCheck, LogOut } from 'lucide-react';
+import { BrandLogo } from '@/components/ui/brand-logo';
 
 type SidebarProps = {
   activeView: string;
@@ -19,45 +20,51 @@ export function Sidebar({ activeView, onNavigate, organisationName, showPayments
   ];
 
   return (
-    <aside className="hidden md:flex md:w-60 md:flex-col md:fixed md:inset-y-0 overflow-y-auto bg-[var(--surface-container-lowest)] border-r border-[var(--outline-variant)]">
-      <div className="flex h-14 items-center px-4 border-b border-[var(--outline-variant)]">
-        <span className="text-lg font-bold text-[var(--primary)]">Aseda</span>
-        <span className="ml-2 text-xs text-[var(--on-surface-variant)]">Fees</span>
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-line bg-surface md:flex">
+      <div className="flex h-[72px] shrink-0 items-center px-5">
+        <BrandLogo className="h-9 w-auto" />
       </div>
+
       {organisationName && (
-        <div className="px-4 py-2.5 border-b border-[var(--outline-variant)]">
-          <p className="text-xs font-semibold text-[var(--on-surface-variant)]">Organisation</p>
-          <p className="text-sm font-bold text-[var(--on-surface)] truncate">{organisationName}</p>
+        <div className="mx-3 mb-2 rounded-control border border-line bg-surface-2 px-3.5 py-2.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">Organisation</p>
+          <p className="mt-0.5 truncate text-sm font-semibold text-ink">{organisationName}</p>
         </div>
       )}
-      <nav className="flex-1 px-2 py-3 space-y-1">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = activeView === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onNavigate(item.id)}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
-                active
-                  ? 'bg-[var(--primary)] text-white'
-                  : 'text-[var(--on-surface-variant)] hover:bg-[var(--surface-container)] hover:text-[var(--on-surface)]'
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              {item.label}
-            </button>
-          );
-        })}
+
+      <nav aria-label="Portal sections" className="flex-1 overflow-y-auto px-3 py-3">
+        <ul className="flex flex-col gap-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeView === item.id;
+            return (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => onNavigate(item.id)}
+                  className={`flex w-full items-center gap-3 rounded-control px-3.5 py-2.5 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                    active
+                      ? 'bg-brand-soft text-brand-strong'
+                      : 'text-ink-2 hover:bg-surface-2 hover:text-ink'
+                  }`}
+                >
+                  <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                  {item.label}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       </nav>
-      <div className="px-2 py-3 border-t border-[var(--outline-variant)]">
+
+      <div className="border-t border-line px-3 py-3">
         <button
           type="button"
           onClick={() => onNavigate('logout')}
-          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-[var(--on-surface-variant)] hover:bg-[var(--surface-container)] hover:text-[var(--on-surface)] transition"
+          className="flex w-full items-center gap-3 rounded-control px-3.5 py-2.5 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
-          <LogOut className="h-4 w-4" />
+          <LogOut className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
           Sign out
         </button>
       </div>

@@ -1,9 +1,8 @@
 'use client';
 
-import { LogOut, School } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { ChevronsUpDown, LogOut, School } from 'lucide-react';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { BrandMark } from '@/components/ui/brand-logo';
 
 type TopNavBarProps = {
   person: { phoneE164: string };
@@ -16,61 +15,40 @@ type TopNavBarProps = {
 };
 
 export function TopNavBar({
-  person,
   activeOrganisation,
   onSwitchOrganisation,
   onLogout,
-  activeView,
-  onNavigate,
-  canViewPrimaryFinancialData,
 }: TopNavBarProps) {
-  const navItems = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'directory', label: 'Beneficiaries' },
-    ...(canViewPrimaryFinancialData ? [{ id: 'transactions', label: 'Transactions' }] : []),
-    ...(canViewPrimaryFinancialData ? [{ id: 'access', label: 'Access' }] : []),
-  ];
-
   return (
-    <header className="sticky top-0 z-30 w-full border-b border-[var(--outline-variant)] bg-[var(--surface-container-lowest)]">
-      <div className="flex justify-between items-center w-full max-w-7xl mx-auto px-8 h-16">
-        <div className="flex items-center gap-10">
-          <span className="text-[18px] font-semibold text-[var(--primary)] tracking-tight">Aseda</span>
-          <nav aria-label="Primary Navigation" className="hidden md:flex items-center gap-7">
-            {navItems.map((item) => {
-              const active = activeView === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onNavigate(item.id)}
-                  className={`text-on-surface-variant font-label-md text-label-md pb-1 hover:text-on-surface transition-colors duration-200 border-b-2 pb-1 ${
-                    active
-                      ? 'border-[var(--primary)] text-[var(--primary)]'
-                      : 'border-transparent'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-        <div className="flex items-center gap-4">
+    <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur supports-[backdrop-filter]:bg-surface/80">
+      <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
+        <span className="md:hidden">
+          <BrandMark className="h-8 w-8" />
+        </span>
+
+        <div className="ml-auto flex min-w-0 items-center gap-2">
           {activeOrganisation && (
             <button
               type="button"
               onClick={onSwitchOrganisation}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[var(--outline-variant)] bg-[var(--surface-container-low)] hover:bg-[var(--surface-container)] text-[var(--on-surface)] text-sm font-medium transition-colors active:scale-95"
+              title="Switch organisation"
+              className="flex min-w-0 items-center gap-2 rounded-control border border-line bg-surface px-3 py-2 text-sm font-medium text-ink transition-colors duration-150 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             >
-              <School className="w-4 h-4 text-[var(--primary)]" />
-              <span>{activeOrganisation.name}</span>
+              <School className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+              <span className="max-w-[10.5rem] truncate sm:max-w-[14rem]">{activeOrganisation.name}</span>
+              <ChevronsUpDown className="hidden h-3.5 w-3.5 shrink-0 text-ink-3 sm:block" aria-hidden="true" />
             </button>
           )}
-          <button type="button" onClick={onLogout} className="rounded-lg p-2 text-[var(--on-surface-variant)] hover:text-[var(--on-surface)] hover:bg-[var(--surface-container-low)] transition-colors active:scale-95">
-            <LogOut className="w-5 h-5" />
-          </button>
           <ThemeToggle />
+          <button
+            type="button"
+            aria-label="Sign out"
+            title="Sign out"
+            onClick={onLogout}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-control border border-line bg-surface text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          >
+            <LogOut className="h-[18px] w-[18px]" aria-hidden="true" />
+          </button>
         </div>
       </div>
     </header>

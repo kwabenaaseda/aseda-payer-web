@@ -1,8 +1,11 @@
 'use client';
 
-import { ArrowLeft, ArrowDownToLine, ArrowUpFromLine, Lock, ReceiptText, Scale, Wallet, Sparkles } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, Lock, Plus, ReceiptText, Scale, Wallet } from 'lucide-react';
 import type { PortalCreditBalance, PortalCreditHistoryEntry, PortalFeeDefinition } from '@/lib/portal-api';
 import { formatCedi } from '@/lib/format';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Notice } from '@/components/ui/notice';
 
 type AdvanceCreditPageProps = {
   beneficiary: { id: number; firstName: string; lastName: string; organisationName: string };
@@ -45,131 +48,137 @@ export function AdvanceCreditPage({
   const currency = creditBalances[0]?.currency ?? 'GHS';
 
   return (
-    <section className="space-y-space-lg">
-      <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)]">
-        <ArrowLeft className="h-3.5 w-3.5" /> Back to beneficiary
+    <div className="flex flex-col gap-6">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex w-fit items-center gap-1.5 rounded-control px-1 py-1 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:text-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to beneficiary
       </button>
 
-      <div>
-        <p className="font-label-md text-label-md text-[var(--on-surface-variant)]">{beneficiary.organisationName}</p>
-        <h1 className="font-headline-lg text-headline-lg text-[var(--on-surface)]">Advance Credit &amp; Balances</h1>
-        <p className="mt-1 text-sm text-[var(--on-surface-variant)]">
-          Manage funds added ahead of future fee obligations for {beneficiary.firstName} {beneficiary.lastName}.
-        </p>
-      </div>
-
-      {onAddFunds && (
-        <button type="button" onClick={onAddFunds} className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-white">
-          Add advance funds
-        </button>
-      )}
-
-      {error && (
-        <div role="alert" className="rounded-2xl border border-[var(--error)] bg-[var(--error-container)] p-4 text-sm text-[var(--on-error-container)]">
-          {error}
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-sm text-ink-2">{beneficiary.organisationName}</p>
+          <h1 className="mt-0.5 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Advance Credit &amp; Balances</h1>
+          <p className="mt-1.5 text-sm text-ink-2 sm:text-base">
+            Funds added ahead of future fee obligations for {beneficiary.firstName} {beneficiary.lastName}.
+          </p>
         </div>
-      )}
+        {onAddFunds && (
+          <Button type="button" onClick={onAddFunds} className="w-full shrink-0 sm:w-auto">
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add advance funds
+          </Button>
+        )}
+      </header>
+
+      {error && <Notice tone="danger" role="alert">{error}</Notice>}
 
       {loading ? (
-        <div className="grid gap-space-md md:grid-cols-3" aria-busy="true" aria-live="polite">
+        <div className="grid gap-4 md:grid-cols-3" aria-busy="true" aria-live="polite">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-36 animate-pulse rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)]" />
+            <div key={i} className="h-32 animate-pulse rounded-card border border-line bg-surface" />
           ))}
         </div>
       ) : (
         <>
-          <div className="grid gap-space-md md:grid-cols-3">
-            {designated.map((balance) => (
-              <div key={balance.feeDefinitionId ?? balance.creditCategory ?? 'designated'} className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--secondary-fixed)] text-[var(--on-secondary-fixed)]">
-                      <Lock className="h-5 w-5" />
-                    </span>
-                    <div>
-                      <p className="font-label-md text-label-md text-[var(--on-surface)]">{destinationLabel(balance, feeDefinitions)}</p>
-                      <p className="text-xs text-[var(--on-surface-variant)]">Designated credit</p>
+          <section aria-labelledby="designated-heading" className="flex flex-col gap-3">
+            <h2 id="designated-heading" className="text-base font-semibold tracking-tight text-ink">Designated credit</h2>
+
+            {designated.length === 0 ? (
+              <Card className="p-5 text-sm text-ink-2">No designated credit balances.</Card>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-3">
+                {designated.map((balance) => (
+                  <Card key={balance.feeDefinitionId ?? balance.creditCategory ?? 'designated'} className="p-5">
+                    <div className="flex items-center gap-3">
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-pill bg-brand-soft text-brand-strong" aria-hidden="true">
+                        <Lock className="h-[18px] w-[18px]" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-ink">{destinationLabel(balance, feeDefinitions)}</p>
+                        <p className="text-xs text-ink-2">Designated credit</p>
+                      </div>
                     </div>
-                  </div>
-                  <p className="font-headline-sm text-headline-sm tabular-nums text-[var(--on-surface)]">
-                    {formatCedi(balance.balanceMinor, balance.currency)}
-                  </p>
-                </div>
-              </div>
-            ))}
-            {designated.length === 0 && (
-              <div className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-5 space-y-3">
-                <p className="text-sm text-[var(--on-surface-variant)]">No designated credit balances.</p>
+                    <p className="mt-4 text-2xl font-semibold tabular-nums text-ink">
+                      {formatCedi(balance.balanceMinor, balance.currency)}
+                    </p>
+                  </Card>
+                ))}
               </div>
             )}
+          </section>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card className="p-5">
+              <div className="flex items-center gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-pill bg-surface-2 text-ink-2" aria-hidden="true">
+                  <Scale className="h-[18px] w-[18px]" />
+                </span>
+                <p className="text-sm font-semibold text-ink">Total Designated Credit</p>
+              </div>
+              <p className="mt-4 text-2xl font-semibold tabular-nums text-ink">
+                {formatCedi(designatedMinor.toString(), currency)}
+              </p>
+            </Card>
+
+            <Card className="p-5">
+              <div className="flex items-center gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-pill bg-surface-2 text-ink-2" aria-hidden="true">
+                  <Wallet className="h-[18px] w-[18px]" />
+                </span>
+                <p className="text-sm font-semibold text-ink">General Unallocated Credit</p>
+              </div>
+              <p className="mt-4 text-2xl font-semibold tabular-nums text-ink">
+                {formatCedi(generalMinor.toString(), currency)}
+              </p>
+              <p className="mt-1.5 text-xs leading-5 text-ink-2">Available for future allocation to any eligible obligation.</p>
+            </Card>
           </div>
 
-          <div className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <Scale className="h-5 w-5 text-[var(--primary)]" aria-hidden />
-              <p className="font-label-md text-label-md text-[var(--on-surface)]">Total Designated Credit</p>
-            </div>
-            <p className="font-headline-sm text-headline-sm tabular-nums text-[var(--on-surface)]">
-              {formatCedi(designatedMinor.toString(), currency)}
-            </p>
-          </div>
+          <Notice tone="neutral">
+            Payer contribution was already settled when these funds were added. Applying existing credit to an obligation will never charge a duplicate contribution.
+          </Notice>
 
-          <div className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-5 space-y-3">
-            <div className="flex items-center gap-2.5">
-              <Wallet className="h-5 w-5 text-[var(--secondary)]" aria-hidden />
-              <p className="font-label-md text-label-md text-[var(--on-surface)]">General Unallocated Credit</p>
+          <section aria-labelledby="credit-activity-heading" className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <h2 id="credit-activity-heading" className="text-base font-semibold tracking-tight text-ink">Recent Credit Activity</h2>
+              <ReceiptText className="h-4 w-4 text-ink-3" aria-hidden="true" />
             </div>
-            <p className="text-xs text-[var(--on-surface-variant)]">Available for future allocation to any eligible obligation.</p>
-            <p className="font-headline-sm text-headline-sm tabular-nums text-[var(--on-surface)]">
-              {formatCedi(generalMinor.toString(), currency)}
-            </p>
-          </div>
-
-          <p className="flex items-start gap-2 text-xs text-[var(--on-surface-variant)]">
-            <Sparkles className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            <span>Payer contribution was already settled when these funds were added. Applying existing credit to an obligation will never charge a duplicate contribution.</span>
-          </p>
-
-          <div className="space-y-space-md">
-            <div className="flex items-center justify-between">
-              <h2 className="font-headline-md text-headline-md text-[var(--on-surface)]">Recent Credit Activity</h2>
-              <ReceiptText className="h-4 w-4 text-[var(--on-surface-variant)]" aria-hidden />
-            </div>
-            <p className="text-sm text-[var(--on-surface-variant)]">History of advance credit funding and allocations to fee obligations.</p>
+            <p className="text-sm text-ink-2">History of advance credit funding and allocations to fee obligations.</p>
 
             {creditHistory.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-8 text-center text-sm text-[var(--on-surface-variant)]">
-                No credit activity recorded.
-              </div>
+              <Card className="p-8 text-center text-sm text-ink-2">No credit activity recorded.</Card>
             ) : (
-              <div className="overflow-x-auto rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)]">
+              <Card className="overflow-x-auto p-0">
                 <table className="w-full min-w-[640px] text-left">
                   <thead>
-                    <tr className="border-b border-[var(--outline-variant)] text-xs font-semibold uppercase tracking-wide text-[var(--on-surface-variant)]">
-                      <th className="px-4 py-3">Reference</th>
-                      <th className="px-4 py-3">Activity Type</th>
-                      <th className="px-4 py-3">Destination</th>
-                      <th className="px-4 py-3">Date</th>
-                      <th className="px-4 py-3 text-right">Amount</th>
+                    <tr className="border-b border-line text-xs font-semibold uppercase tracking-[0.08em] text-ink-2">
+                      <th scope="col" className="px-4 py-3.5 sm:px-5">Reference</th>
+                      <th scope="col" className="px-4 py-3.5 sm:px-5">Activity Type</th>
+                      <th scope="col" className="px-4 py-3.5 sm:px-5">Destination</th>
+                      <th scope="col" className="px-4 py-3.5 sm:px-5">Date</th>
+                      <th scope="col" className="px-4 py-3.5 text-right sm:px-5">Amount</th>
                     </tr>
                   </thead>
                   <tbody>
                     {creditHistory.map((entry) => {
                       const isFunding = BigInt(entry.amountDeltaMinor) > 0n;
                       return (
-                        <tr key={entry.id} className="border-b border-[var(--outline-variant)] last:border-b-0">
-                          <td className="px-4 py-3 text-sm text-[var(--on-surface-variant)]">#{entry.id}</td>
-                          <td className="px-4 py-3">
-                            <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${isFunding ? 'text-[var(--tertiary)]' : 'text-[var(--error)]'}`}>
-                              {isFunding ? <ArrowUpFromLine className="h-3.5 w-3.5" /> : <ArrowDownToLine className="h-3.5 w-3.5" />}
+                        <tr key={entry.id} className="border-b border-line last:border-b-0">
+                          <td className="px-4 py-3.5 text-sm tabular-nums text-ink-2 sm:px-5">#{entry.id}</td>
+                          <td className="px-4 py-3.5 sm:px-5">
+                            <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${isFunding ? 'text-ok' : 'text-ink-2'}`}>
+                              {isFunding ? <ArrowUpFromLine className="h-3.5 w-3.5" aria-hidden="true" /> : <ArrowDownToLine className="h-3.5 w-3.5" aria-hidden="true" />}
                               {entry.creditType === 'general' ? 'Credit Funding' : 'Credit Allocation'}
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-sm text-[var(--on-surface)]">
+                          <td className="px-4 py-3.5 text-sm text-ink sm:px-5">
                             {entry.creditType === 'general' ? 'General Credit' : `Designated · ${entry.feeDefinitionId !== null ? (feeDefinitions.find((f) => f.id === entry.feeDefinitionId)?.name ?? `Fee definition #${entry.feeDefinitionId}`) : entry.creditCategory ?? 'General'}`}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-3 text-sm text-[var(--on-surface-variant)]">{formatDate(entry.createdAt)}</td>
-                          <td className={`whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums ${isFunding ? 'text-[var(--tertiary)]' : 'text-[var(--error)]'}`}>
+                          <td className="whitespace-nowrap px-4 py-3.5 text-sm text-ink-2 sm:px-5">{formatDate(entry.createdAt)}</td>
+                          <td className={`whitespace-nowrap px-4 py-3.5 text-right text-sm font-semibold tabular-nums sm:px-5 ${isFunding ? 'text-ok' : 'text-ink'}`}>
                             {formatCedi(entry.amountDeltaMinor, entry.currency)}
                           </td>
                         </tr>
@@ -177,11 +186,11 @@ export function AdvanceCreditPage({
                     })}
                   </tbody>
                 </table>
-              </div>
+              </Card>
             )}
-          </div>
+          </section>
         </>
       )}
-    </section>
+    </div>
   );
 }

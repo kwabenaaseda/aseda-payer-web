@@ -1,9 +1,9 @@
 'use client';
 
-import { Card } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, CreditCard } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { formatCalendarDate } from '@/lib/format';
+import { Badge } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
 
 type ObligationDetailsProps = {
   obligation: {
@@ -49,7 +49,6 @@ function formatCedi(amountMinor: string, currency: string = 'GHS'): string {
 
 export function ObligationDetailsPage({
   obligation,
-  beneficiaryId,
   onBack,
   onNavigateToPaymentReview,
   canViewPrimaryFinancialData,
@@ -58,56 +57,50 @@ export function ObligationDetailsPage({
   const paidMinor = obligation.paidMinor ? BigInt(obligation.paidMinor) : 0n;
   const outstandingMinor = BigInt(obligation.outstandingMinor);
   const currency = obligation.currency;
+  const canPay = canViewPrimaryFinancialData && outstandingMinor > 0n;
 
   return (
-    <div className="space-y-10">
-      {/* Back Navigation */}
-      <div className="mb-6">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 font-label-lg text-label-lg text-primary hover:text-primary-container transition-colors duration-200"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" /> {obligation.beneficiary.firstName} {obligation.beneficiary.lastName}
-        </button>
-      </div>
+    <div className="flex flex-col gap-6">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex w-fit items-center gap-1.5 rounded-control px-1 py-1 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:text-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {obligation.beneficiary.firstName} {obligation.beneficiary.lastName}
+      </button>
 
-      {/* Page Header */}
-      <section className="mb-8">
-<div className="flex flex-wrap items-center gap-3 mb-2">
-  <h1 className="font-headline-md text-headline-md text-on-surface">
-    {obligation.feeNameSnapshot}
-  </h1>
-</div>
-        <p className="font-body-md text-body-md text-on-surface-variant mt-1">
+      <header className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">{obligation.feeNameSnapshot}</h1>
+          {obligation.isOverdue && <Badge tone="error">Overdue</Badge>}
+        </div>
+        <p className="text-sm text-ink-2 sm:text-base">
           {obligation.beneficiary.firstName} {obligation.beneficiary.lastName} · {obligation.periodLabel} · {formatCalendarDate(obligation.dueDate)}
         </p>
-      </section>
+      </header>
 
-      {/* Two-Column Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Financial Breakdown & Primary Action */}
-        <section className="lg:col-span-5 bg-surface-container-lowest border border-outline-variant rounded-xl p-6 overflow-hidden">
-<h2 className="font-label-md text-label-md text-on-surface tracking-wider mb-5">Financial Breakdown</h2>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+        <Card className="p-5 sm:p-6">
+          <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-ink-2">Financial Breakdown</h2>
 
-<div className="divide-y divide-outline-variant">
-            <div className="flex items-center justify-between py-3.5">
-              <span className="font-body-md text-body-md text-on-surface-variant">Original</span>
-              <span className="font-title-lg text-title-lg text-on-surface tabular-nums">{formatCedi(originalMinor.toString(), currency)}</span>
+          <dl className="mt-4 flex flex-col divide-y divide-line">
+            <div className="flex items-center justify-between gap-4 py-3.5">
+              <dt className="text-sm text-ink-2">Original</dt>
+              <dd className="text-base font-semibold tabular-nums text-ink">{formatCedi(originalMinor.toString(), currency)}</dd>
             </div>
-            <div className="flex items-center justify-between py-3.5">
-              <span className="font-body-md text-body-md text-on-surface-variant">Paid</span>
-              <span className="font-title-lg text-title-lg text-on-surface tabular-nums">{formatCedi(paidMinor.toString(), currency)}</span>
+            <div className="flex items-center justify-between gap-4 py-3.5">
+              <dt className="text-sm text-ink-2">Paid</dt>
+              <dd className="text-base font-semibold tabular-nums text-ink">{formatCedi(paidMinor.toString(), currency)}</dd>
             </div>
-            <div className="flex items-center justify-between pt-4 pb-1">
-              <span className="font-title-lg text-title-lg text-primary">Remaining</span>
-              <span className="font-headline-sm text-headline-sm text-primary tabular-nums">{formatCedi(outstandingMinor.toString(), currency)}</span>
+            <div className="flex items-center justify-between gap-4 pt-3.5">
+              <dt className="text-base font-semibold text-ink">Remaining</dt>
+              <dd className="text-xl font-semibold tabular-nums text-brand-strong">{formatCedi(outstandingMinor.toString(), currency)}</dd>
             </div>
-          </div>
+          </dl>
 
-          <div className="mt-6 space-y-4">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="amount-to-pay" className="font-label-md text-label-md text-on-surface">
+          <div className="mt-6 flex flex-col gap-4 border-t border-line pt-6">
+            <div className="flex flex-col gap-2">
+              <label htmlFor="amount-to-pay" className="text-sm font-semibold text-ink">
                 Amount to Pay ({currency})
               </label>
               <input
@@ -116,94 +109,91 @@ export function ObligationDetailsPage({
                 min="0.01"
                 step="0.01"
                 defaultValue={formatCedi(outstandingMinor.toString(), currency).replace(/^GH₵\s*/, '')}
-                className="w-full h-11 px-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface text-[14px] font-bold tabular-nums focus:outline-none focus:ring-2 focus-ring-primary focus:border-primary"
+                className="h-12 w-full rounded-control border border-line-2 bg-surface px-3.5 text-base font-semibold tabular-nums text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25"
               />
             </div>
-            <label className="flex items-center gap-3 p-3 rounded-lg border border-outline-variant bg-surface-container-low cursor-pointer">
+
+            <label className="flex cursor-pointer items-center gap-3 rounded-control border border-line bg-surface-2 px-4 py-3">
               <input
                 id="apply-advance-credit"
                 type="checkbox"
-                className="w-4 h-4 rounded border outline-variant text-primary focus:ring-primary"
+                className="h-4 w-4 rounded border-line-2 accent-[var(--brand-strong)]"
               />
-              <span className="font-body-md text-body-md text-on-surface">Apply Available Advance Credit</span>
+              <span className="text-sm text-ink">Apply Available Advance Credit</span>
             </label>
-            <div className="mt-6 pt-2">
-              <button
-                type="button"
-                onClick={onNavigateToPaymentReview}
-                disabled={!canViewPrimaryFinancialData || outstandingMinor === 0n}
-                className={`w-full h-11 px-6 rounded-lg text-[16px] font-bold text-on-primary transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 active:scale-95 ${
-                  canViewPrimaryFinancialData && outstandingMinor > 0n
-                    ? 'bg-primary-container hover:bg-primary'
-                    : 'bg-surface-container-low text-on-surface-variant cursor-not-allowed border border-outline-variant'
-                }`}
-              >
-                {canViewPrimaryFinancialData && outstandingMinor > 0n ? `Pay ${formatCedi(outstandingMinor.toString(), currency)}` : 'Pay'}
-              </button>
-            </div>
-          </div>
-        </section>
 
-        {/* Right Column: Allocations & Payments */}
-        <section className="lg:col-span-7 bg-surface-container-lowest border border-outline-variant rounded-xl p-6 overflow-hidden">
-          <div className="flex items-center justify-between mb-5">
-            <h2 className="font-label-md text-label-md text-on-surface-variant tracking-wider uppercase mb-4">Allocations & Payments</h2>
-            <span className="px-2.5 py-0.5 rounded-full bg-surface-container-low border border-outline-variant text-on-surface-variant font-label-sm text-label-sm">
-              (0)
-            </span>
+            <button
+              type="button"
+              onClick={onNavigateToPaymentReview}
+              disabled={!canPay}
+              className={`inline-flex min-h-12 w-full items-center justify-center rounded-control px-6 text-base font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-canvas ${
+                canPay
+                  ? 'bg-brand-strong text-on-brand hover:bg-brand-strong-hover'
+                  : 'cursor-not-allowed border border-line bg-surface-2 text-ink-3'
+              }`}
+            >
+              {canPay ? `Pay ${formatCedi(outstandingMinor.toString(), currency)}` : 'Pay'}
+            </button>
           </div>
-          <div className="divide-y divide-outline-variant">
-            <div className="py-4">
-              <p className="font-body-md text-body-md text-on-surface-variant">No payment allocations recorded yet.</p>
-            </div>
-          </div>
-        </section>
+        </Card>
+
+        <div className="flex flex-col gap-6">
+          <Card className="p-5 sm:p-6">
+            <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-ink-2">Allocations &amp; Payments</h2>
+            <p className="mt-4 text-sm text-ink-2">No payment allocations recorded yet.</p>
+          </Card>
+
+          {canViewPrimaryFinancialData && (
+            <Card className="p-5 sm:p-6">
+              <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-ink-2">Receipt &amp; Allocation Status</h2>
+              <dl className="mt-4 flex flex-col divide-y divide-line">
+                <div className="flex items-center justify-between gap-4 py-3">
+                  <dt className="text-sm text-ink-2">Payment Status</dt>
+                  <dd className={`text-sm font-semibold ${obligation.paymentStatus === 'confirmed' ? 'text-ok' : 'text-ink-2'}`}>
+                    {obligation.paymentStatus ?? 'Not confirmed'}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-4 py-3">
+                  <dt className="text-sm text-ink-2">Allocation Status</dt>
+                  <dd className={`text-sm font-semibold ${
+                    obligation.allocationStatus === 'completed'
+                      ? 'text-ok'
+                      : obligation.allocationStatus === 'failed'
+                        ? 'text-danger'
+                        : 'text-ink-2'
+                  }`}>
+                    {obligation.allocationStatus ?? 'none'}
+                  </dd>
+                </div>
+                {obligation.creditAppliedMinor && BigInt(obligation.creditAppliedMinor) > 0n && (
+                  <div className="flex items-center justify-between gap-4 py-3">
+                    <dt className="text-sm text-ink-2">Credit Applied</dt>
+                    <dd className="text-sm font-semibold tabular-nums text-ok">
+                      {formatCedi(obligation.creditAppliedMinor, currency)}
+                    </dd>
+                  </div>
+                )}
+                {obligation.payerContributionMinor && (
+                  <div className="flex items-center justify-between gap-4 py-3">
+                    <dt className="text-sm text-ink-2">Payer Contribution</dt>
+                    <dd className="text-sm font-semibold tabular-nums text-ink">
+                      {formatCedi(obligation.payerContributionMinor, currency)}
+                    </dd>
+                  </div>
+                )}
+                {obligation.outstandingBalanceMinor && BigInt(obligation.outstandingBalanceMinor) > 0n && (
+                  <div className="flex items-center justify-between gap-4 py-3">
+                    <dt className="text-sm text-ink-2">Outstanding Balance</dt>
+                    <dd className="text-sm font-semibold tabular-nums text-danger">
+                      {formatCedi(obligation.outstandingBalanceMinor, currency)}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </Card>
+          )}
+        </div>
       </div>
-
-      {/* Receipt & Allocation Status */}
-      {canViewPrimaryFinancialData && (
-        <section className="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 overflow-hidden">
-          <h2 className="font-label-md text-label-md text-on-surface-variant tracking-wider uppercase mb-4">Receipt & Allocation Status</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-surface-container-low rounded-lg p-4 flex items-center justify-between gap-3">
-              <span className="font-body-md text-body-md text-on-surface-variant">Payment Status</span>
-              <span className={`font-body-md text-body-md tabular-nums ${obligation.paymentStatus === 'confirmed' ? 'text-emerald-700' : 'text-on-surface-variant'}`}>
-                {obligation.paymentStatus ?? 'Not confirmed'}
-              </span>
-            </div>
-            <div className="bg-surface-container-low rounded-lg p-4 flex items-center justify-between gap-3">
-              <span className="font-body-md text-body-md text-on-surface-variant">Allocation Status</span>
-              <span className={`font-body-md text-body-md tabular-nums ${obligation.allocationStatus === 'completed' ? 'text-emerald-700' : obligation.allocationStatus === 'failed' ? 'text-error' : obligation.allocationStatus === 'pending' ? 'text-on-surface-variant' : 'text-on-surface-variant'}`}>
-                {obligation.allocationStatus ?? 'none'}
-              </span>
-            </div>
-            {obligation.creditAppliedMinor && BigInt(obligation.creditAppliedMinor) > 0n && (
-              <div className="bg-surface-container-low rounded-lg p-4 flex items-center justify-between gap-3">
-                <span className="font-body-md text-body-md text-on-surface-variant">Credit Applied</span>
-                <span className="font-body-md text-body-md tabular-nums text-tertiary">
-                  {formatCedi(obligation.creditAppliedMinor, currency)}
-                </span>
-              </div>
-            )}
-            {obligation.payerContributionMinor && (
-              <div className="bg-surface-container-low rounded-lg p-4 flex items-center justify-between gap-3">
-                <span className="font-body-md text-body-md text-on-surface-variant">Payer Contribution</span>
-                <span className="font-body-md text-body-md tabular-nums">
-                  {formatCedi(obligation.payerContributionMinor, currency)}
-                </span>
-              </div>
-            )}
-            {obligation.outstandingBalanceMinor && BigInt(obligation.outstandingBalanceMinor) > 0n && (
-              <div className="bg-surface-container-low rounded-lg p-4 flex items-center justify-between gap-3">
-                <span className="font-body-md text-body-md text-on-surface-variant">Outstanding Balance</span>
-                <span className={`font-body-md text-body-md tabular-nums ${BigInt(obligation.outstandingBalanceMinor) > 0n ? 'text-error' : 'text-tertiary'}`}>
-                  {formatCedi(obligation.outstandingBalanceMinor, currency)}
-                </span>
-              </div>
-            )}
-          </div>
-        </section>
-      )}
     </div>
   );
 }

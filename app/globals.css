@@ -2,280 +2,126 @@
 
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
+/*
+  Aseda Fees payer portal — one calm, light-first palette.
+  Brand orange #E15A1E for marks and accents, #C24A12 for primary actions
+  (white text contrast 4.9:1), crimson #B42318 for overdue (never the only cue),
+  and a quiet green for settled / confirmed states.
+*/
 :root {
-  /* Fees core color tokens — light mode */
-  --paper: #f8fafc;
+  --canvas: #f7f4f0;
   --surface: #ffffff;
-  --ink: #0f172a;
-  --soft-ink: #475569;
-  --line: #e2e8f0;
-  --soft: #f1f5f9;
-  --terracotta: #b43a2b;
-  --terracotta-flash: #922d22;
-  --gold: #d49422;
+  --surface-2: #f4f0eb;
 
-  /* Map existing Payer tokens to Fees values */
-  --surface-container-lowest: var(--surface);
-  --surface-container-low: var(--soft);
-  --surface-container: var(--soft);
-  --surface-container-high: var(--soft);
-  --surface-container-highest: var(--soft);
-  --on-surface: var(--ink);
-  --on-surface-variant: var(--soft-ink);
-  --outline: var(--line);
-  --outline-variant: var(--line);
-  --surface-tint: var(--soft);
-  --primary: var(--terracotta);
-  --on-primary: var(--paper);
-  --primary-container: var(--terracotta-flash);
-  --on-primary-container: var(--paper);
-  --inverse-primary: var(--terracotta);
-  --secondary: #7c5800;
-  --on-secondary: #ffffff;
-  --secondary-container: #fdc352;
-  --on-secondary-container: #725000;
-  --tertiary: #005f26;
-  --on-tertiary: #ffffff;
-  --tertiary-container: #007a33;
-  --on-tertiary-container: #a1ffad;
-  --error: var(--terracotta);
-  --on-error: #ffffff;
-  --error-container: var(--soft);
-  --on-error-container: var(--terracotta);
-  --background: var(--paper);
-  --on-background: var(--ink);
-  --surface-variant: var(--soft);
+  --ink: #1d1a18;
+  --ink-2: #5e564f;
+  --ink-3: #8a8178;
 
-  /* legacy aliases */
-  --surface-low: var(--surface-container-low);
-  --surface-high: var(--surface-container-high);
-  --surface-highest: var(--surface-container-highest);
-  --surface-lowest: var(--surface-container-lowest);
-  --ink: var(--on-surface);
-  --soft-ink: var(--on-surface-variant);
-  --line: var(--outline-variant);
-  --primary-container-legacy: var(--primary-container);
+  --line: #e9e3dc;
+  --line-2: #d7cfc5;
+
+  --brand: #e15a1e;
+  --brand-strong: #c24a12;
+  --brand-strong-hover: #a63e0d;
+  --brand-soft: #fcefe6;
+  --brand-line: #f6d9c7;
+  --on-brand: #ffffff;
+
+  --danger: #b42318;
+  --danger-soft: #fdeeeb;
+  --danger-line: #f3cbc4;
+
+  --ok: #157a5a;
+  --ok-soft: #e9f5ef;
+  --ok-line: #c4e3d5;
+
+  /* The single soft gradient in the product: total balance card. */
+  --hero-from: #fdeee4;
+  --hero-to: #ffffff;
+  --hero-grad: linear-gradient(140deg, var(--hero-from) 0%, var(--hero-to) 62%);
 }
 
 :root[data-theme='dark'] {
-  --canvas-obsidian: #090d16;
-  --canvas-slate: #0f172a;
-  --paper: var(--canvas-obsidian);
-  --surface: var(--canvas-slate);
-  --ink: #f1f5f9;
-  --soft-ink: #94a3b8;
-  --line: rgba(255, 255, 255, 0.14);
-  --soft: rgba(255, 255, 255, 0.06);
-  --terracotta: #b2432e;
-  --terracotta-flash: #b2432e;
-  --gold: #e0a23a;
+  --canvas: #121110;
+  --surface: #1b1917;
+  --surface-2: #252220;
 
-  --surface-container-lowest: var(--surface);
-  --surface-container-low: var(--soft);
-  --surface-container: var(--soft);
-  --surface-container-high: var(--soft);
-  --surface-container-highest: var(--soft);
-  --on-surface: var(--ink);
-  --on-surface-variant: var(--soft-ink);
-  --outline: var(--line);
-  --outline-variant: var(--line);
-  --surface-tint: var(--soft);
-  --primary: var(--terracotta);
-  --on-primary: var(--paper);
-  --primary-container: var(--terracotta-flash);
-  --on-primary-container: var(--paper);
-  --inverse-primary: var(--terracotta);
-  --secondary: #e0a23a;
-  --on-secondary: #0f172a;
-  --secondary-container: rgba(224, 162, 58, 0.16);
-  --on-secondary-container: #e0a23a;
-  --tertiary: #2dd4bf;
-  --on-tertiary: #0f172a;
-  --tertiary-container: rgba(45, 212, 191, 0.16);
-  --on-tertiary-container: #2dd4bf;
-  --error: var(--terracotta);
-  --on-error: #ffffff;
-  --error-container: var(--soft);
-  --on-error-container: var(--terracotta);
-  --background: var(--paper);
-  --on-background: var(--ink);
-  --surface-variant: var(--soft);
+  --ink: #f5f2ee;
+  --ink-2: #b3aba3;
+  --ink-3: #867e76;
+
+  --line: rgb(255 255 255 / 0.1);
+  --line-2: rgb(255 255 255 / 0.2);
+
+  --brand: #f07c46;
+  --brand-strong: #c24a12;
+  --brand-strong-hover: #a63e0d;
+  --brand-soft: rgb(240 124 70 / 0.16);
+  --brand-line: rgb(240 124 70 / 0.32);
+  --on-brand: #ffffff;
+
+  --danger: #f5786c;
+  --danger-soft: rgb(245 120 108 / 0.14);
+  --danger-line: rgb(245 120 108 / 0.32);
+
+  --ok: #4cc38a;
+  --ok-soft: rgb(76 195 138 / 0.14);
+  --ok-line: rgb(76 195 138 / 0.3);
+
+  --hero-from: #2b1c12;
+  --hero-to: #1b1917;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --canvas-obsidian: #090d16;
-    --canvas-slate: #0f172a;
-    --paper: var(--canvas-obsidian);
-    --surface: var(--canvas-slate);
-    --ink: #f1f5f9;
-    --soft-ink: #94a3b8;
-    --line: rgba(255, 255, 255, 0.14);
-    --soft: rgba(255, 255, 255, 0.06);
-    --terracotta: #b2432e;
-    --terracotta-flash: #b2432e;
-    --gold: #e0a23a;
+@theme inline {
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, monospace;
 
-    --surface-container-lowest: var(--surface);
-    --surface-container-low: var(--soft);
-    --surface-container: var(--soft);
-    --surface-container-high: var(--soft);
-    --surface-container-highest: var(--soft);
-    --on-surface: var(--ink);
-    --on-surface-variant: var(--soft-ink);
-    --outline: var(--line);
-    --outline-variant: var(--line);
-    --surface-tint: var(--soft);
-    --primary: var(--terracotta);
-    --on-primary: var(--paper);
-    --primary-container: var(--terracotta-flash);
-    --on-primary-container: var(--paper);
-    --inverse-primary: var(--terracotta);
-    --secondary: #e0a23a;
-    --on-secondary: #0f172a;
-    --secondary-container: rgba(224, 162, 58, 0.16);
-    --on-secondary-container: #e0a23a;
-    --tertiary: #2dd4bf;
-    --on-tertiary: #0f172a;
-    --tertiary-container: rgba(45, 212, 191, 0.16);
-    --on-tertiary-container: #2dd4bf;
-    --error: var(--terracotta);
-    --on-error: #ffffff;
-    --error-container: var(--soft);
-    --on-error-container: var(--terracotta);
-    --background: var(--paper);
-    --on-background: var(--ink);
-    --surface-variant: var(--soft);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-strong-hover: var(--brand-strong-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-line: var(--brand-line);
+  --color-on-brand: var(--on-brand);
+
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-line: var(--danger-line);
+
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-ok-line: var(--ok-line);
+
+  --radius-card: 20px;
+  --radius-control: 12px;
+  --radius-pill: 999px;
+
+  --shadow-card: 0 1px 2px 0 rgb(29 26 24 / 0.04), 0 2px 10px -4px rgb(29 26 24 / 0.08);
+  --shadow-raised: 0 12px 32px -12px rgb(29 26 24 / 0.28);
+}
+
+@layer base {
+  html {
+    background-color: var(--canvas);
+  }
+
+  body {
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
   }
 }
 
-@theme {
-  /* Colors — mapped to CSS custom properties that respond to data-theme */
-  --color-surface-container-lowest: var(--surface-container-lowest);
-  --color-surface-container-low: var(--surface-container-low);
-  --color-surface-container: var(--surface-container);
-  --color-surface-container-high: var(--surface-container-high);
-  --color-surface-container-highest: var(--surface-container-highest);
-  --color-on-surface: var(--on-surface);
-  --color-on-surface-variant: var(--on-surface-variant);
-  --color-outline: var(--outline);
-  --color-outline-variant: var(--outline-variant);
-  --color-surface-tint: var(--surface-tint);
-  --color-primary: var(--primary);
-  --color-on-primary: var(--on-primary);
-  --color-primary-container: var(--primary-container);
-  --color-on-primary-container: var(--on-primary-container);
-  --color-inverse-primary: var(--inverse-primary);
-  --color-secondary: var(--secondary);
-  --color-on-secondary: var(--on-secondary);
-  --color-secondary-container: var(--secondary-container);
-  --color-on-secondary-container: var(--on-secondary-container);
-  --color-tertiary: var(--tertiary);
-  --color-on-tertiary: var(--on-tertiary);
-  --color-tertiary-container: var(--tertiary-container);
-  --color-on-tertiary-container: var(--on-tertiary-container);
-  --color-error: var(--error);
-  --color-on-error: var(--on-error);
-  --color-error-container: var(--error-container);
-  --color-on-error-container: var(--on-error-container);
-  --color-background: var(--background);
-  --color-on-background: var(--on-background);
-  --color-surface-variant: var(--surface-variant);
-  --color-primary-fixed: var(--primary);
-  --color-on-primary-fixed-variant: var(--on-primary-fixed-variant);
-  --color-tertiary-fixed: var(--tertiary);
-  --color-on-tertiary-fixed-variant: var(--on-tertiary-fixed-variant);
-
-  /* Fees-specific color utilities */
-  --color-paper: var(--paper);
-  --color-ink: var(--ink);
-  --color-soft-ink: var(--soft-ink);
-  --color-line: var(--line);
-  --color-soft: var(--soft);
-  --color-terracotta: var(--terracotta);
-  --color-terracotta-flash: var(--terracotta-flash);
-  --color-gold: var(--gold);
-
-  /* Typography */
-  --font-size-headline-lg: 2.25rem;
-  --line-height-headline-lg: 2.5rem;
-  --font-weight-headline-lg: 700;
-
-  --font-size-headline-md: 1.875rem;
-  --line-height-headline-md: 2.25rem;
-  --font-weight-headline-md: 700;
-
-  --font-size-headline-sm: 1.5rem;
-  --line-height-headline-sm: 1.75rem;
-  --font-weight-headline-sm: 700;
-
-  --font-size-title-lg: 1.25rem;
-  --line-height-title-lg: 1.75rem;
-  --font-weight-title-lg: 600;
-
-  --font-size-title-md: 1.125rem;
-  --line-height-title-md: 1.5rem;
-  --font-weight-title-md: 600;
-
-  --font-size-label-lg: 1rem;
-  --line-height-label-lg: 1.5rem;
-  --font-weight-label-lg: 600;
-
-  --font-size-label-md: 0.875rem;
-  --line-height-label-md: 1.25rem;
-  --font-weight-label-md: 600;
-
-  --font-size-label-sm: 0.75rem;
-  --line-height-label-sm: 1rem;
-  --font-weight-label-sm: 600;
-
-  --font-size-body-md: 1rem;
-  --line-height-body-md: 1.5rem;
-  --font-weight-body-md: 400;
-
-  --font-size-body-sm: 0.875rem;
-  --line-height-body-sm: 1.25rem;
-  --font-weight-body-sm: 400;
-
-  --font-size-display-lg: 3rem;
-  --line-height-display-lg: 3.5rem;
-  --font-weight-display-lg: 700;
-
-  /* Spacing */
-  --spacing-space-lg: 1.5rem;
-  --spacing-space-md: 1rem;
-  --spacing-space-xl: 2rem;
-  --spacing-space-sm: 0.5rem;
-  --spacing-gutter-desktop: 1.5rem;
-}
-
-body {
-  background-color: var(--surface-container-lowest);
-  color: var(--on-surface);
-  font-family: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
-}
-
-html {
-  background: var(--background);
-}
-
-.theme-toggle {
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  flex: none;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: transparent;
-  color: var(--ink);
-}
-
-.theme-toggle-mark {
-  width: 18px;
-  height: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ink);
+@utility hero-gradient {
+  background-image: var(--hero-grad);
 }

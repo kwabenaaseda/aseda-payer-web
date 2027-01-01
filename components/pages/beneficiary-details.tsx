@@ -1,9 +1,11 @@
 'use client';
 
-import { Card } from '@/components/ui/card';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { formatCalendarDate } from '@/lib/format';
+import type { PortalCreditBalance } from '@/lib/portal-api';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft } from 'lucide-react';
-import type { PortalBeneficiaryDetail, PortalCreditBalance } from '@/lib/portal-api';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 
 type BeneficiaryDetailsProps = {
   beneficiary: {
@@ -68,6 +70,10 @@ function initials(name: string): string {
     .slice(0, 2);
 }
 
+function countLabel(count: number): string {
+  return `${count} ${count === 1 ? 'item' : 'items'}`;
+}
+
 export function BeneficiaryDetailsPage({
   beneficiary,
   creditBalances,
@@ -80,190 +86,185 @@ export function BeneficiaryDetailsPage({
   canViewPrimaryFinancialData,
 }: BeneficiaryDetailsProps) {
   const totalOutstanding = outstandingByCurrency.reduce((s, c) => s + BigInt(c.amountMinor), 0n).toString();
-  const creditBalance = creditBalances.find((c) => BigInt(c.balanceMinor) > 0n);
+  const totalCreditMinor = creditBalances.reduce((s, c) => s + BigInt(c.balanceMinor), 0n);
+  const creditCurrency = creditBalances[0]?.currency ?? 'GHS';
   const currency = outstandingByCurrency[0]?.currency ?? 'GHS';
 
   const outstandingObligations = obligations.filter((o) => BigInt(o.outstandingMinor) > 0n);
   const settledObligations = obligations.filter((o) => BigInt(o.outstandingMinor) === 0n);
 
   return (
-    <div className="space-y-10">
-      {/* Back Link */}
-      <div className="mb-6">
-        <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 font-label-lg text-label-lg text-primary hover:text-primary-container transition-colors duration-200">
-          <ArrowLeft className="h-3.5 w-3.5" /> Beneficiaries
-        </button>
-      </div>
+    <div className="flex flex-col gap-6">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex w-fit items-center gap-1.5 rounded-control px-1 py-1 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:text-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Beneficiaries
+      </button>
 
-      {/* Two-Column Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Beneficiary Profile */}
-        <aside className="lg:col-span-4">
-          <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 overflow-hidden">
-            {/* Avatar & Identity */}
-            <div className="flex flex-col items-start gap-4 pb-6 border-b border-outline-variant">
-              <div className="w-14 h-14 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center font-headline-md text-headline-md">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+        <aside className="flex flex-col gap-4">
+          <Card className="p-5 sm:p-6">
+            <div className="flex items-center gap-3.5">
+              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-pill bg-brand-soft text-base font-semibold text-brand-strong" aria-hidden="true">
                 {initials(`${beneficiary.firstName} ${beneficiary.lastName}`)}
-              </div>
-              <div>
-                <h1 className="font-headline-md text-headline-md text-on-surface">
+              </span>
+              <div className="min-w-0">
+                <h1 className="truncate text-lg font-semibold tracking-tight text-ink">
                   {beneficiary.firstName} {beneficiary.lastName}
                 </h1>
-                <p className="font-body-md text-body-md text-on-surface-variant mt-1">
-                  {beneficiary.organisationName} · {beneficiary.externalReference ?? 'BEN'}
+                <p className="mt-0.5 truncate text-sm text-ink-2">
+                  {[beneficiary.organisationName, beneficiary.externalReference].filter(Boolean).join(' · ')}
                 </p>
               </div>
             </div>
 
-            {/* Financial Summary */}
-            <div className="pt-6 space-y-4">
-              <div className="p-4 rounded-lg bg-surface-container-low">
-                <p className="font-label-md text-label-md text-on-surface-variant">Outstanding</p>
-                <p className="font-headline-lg text-headline-lg text-primary tabular-nums mt-1">
+            <dl className="mt-5 flex flex-col gap-3 border-t border-line pt-5">
+              <div className="rounded-control bg-surface-2 px-4 py-3.5">
+                <dt className="text-sm text-ink-2">Outstanding</dt>
+                <dd className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-ink">
                   {formatCedi(totalOutstanding, currency)}
-                </p>
+                </dd>
               </div>
-              <div className="p-4 rounded-lg bg-surface-container-low">
-                <p className="font-label-md text-label-md text-on-surface-variant">Total Paid</p>
-                <p className="font-headline-sm text-headline-sm text-on-surface tabular-nums mt-1">
-                  GH₵0.00
-                </p>
+              <div className="rounded-control bg-surface-2 px-4 py-3.5">
+                <dt className="text-sm text-ink-2">Available advance credit</dt>
+                <dd className={`mt-1 text-lg font-semibold tabular-nums ${totalCreditMinor > 0n ? 'text-ok' : 'text-ink-3'}`}>
+                  {formatCedi(totalCreditMinor.toString(), creditCurrency)}
+                </dd>
               </div>
-              <div className="p-4 rounded-lg bg-surface-container-low">
-                <p className="font-label-md text-label-md text-on-surface-variant">Available Advance Credit</p>
-                <p className={`font-headline-sm text-headline-sm tabular-nums mt-1 ${creditBalance ? 'text-tertiary' : 'text-on-surface-variant'}`}>
-                  {creditBalance ? formatCedi(creditBalance.balanceMinor, creditBalance.currency) : 'GH₵0.00'}
-                </p>
-              </div>
-            </div>
+            </dl>
+          </Card>
 
-            {canViewPrimaryFinancialData && (
+          {canViewPrimaryFinancialData && (
+            <div className="flex flex-col gap-2">
               <button
                 type="button"
                 onClick={onViewAdvanceCredits}
-                className="flex items-center justify-between w-full rounded-xl border border-outline-variant bg-surface-container-low px-3 py-2 text-sm font-semibold text-on-surface hover:bg-surface-container hover:border-primary transition-colors"
+                className="flex w-full items-center justify-between gap-3 rounded-control border border-line bg-surface px-4 py-3 text-left text-sm font-semibold text-ink transition-colors duration-150 hover:border-brand-line hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               >
                 <span>Advance Credit &amp; Balances</span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
               </button>
-            )}
-            {canViewPrimaryFinancialData && (
               <button
                 type="button"
                 onClick={onViewCreditHistory}
-                className="flex items-center justify-between w-full rounded-xl border border-outline-variant bg-surface-container-low px-3 py-2 text-sm font-semibold text-on-surface hover:bg-surface-container hover:border-primary transition-colors"
+                className="flex w-full items-center justify-between gap-3 rounded-control border border-line bg-surface px-4 py-3 text-left text-sm font-semibold text-ink transition-colors duration-150 hover:border-brand-line hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               >
                 <span>View credit history</span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
               </button>
-            )}
-          </div>
-        </aside>
-
-        {/* Right Column: Categorized Obligations */}
-        <section className="lg:col-span-8 space-y-10">
-          {outstandingObligations.length > 0 && (
-            <div>
-              <h2 className="font-label-md text-label-md text-on-surface-variant tracking-wider mb-4">
-                OUTSTANDING & PARTIAL ({outstandingObligations.length})
-              </h2>
-              <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 overflow-hidden">
-                {outstandingObligations.map((ob) => {
-                  const paidMinor = BigInt(ob.paidMinor || '0');
-                  const originalMinor = BigInt(ob.originalAmountMinor);
-                  const outstandingMinor = BigInt(ob.outstandingMinor);
-                  const remainingMinor = originalMinor - paidMinor;
-                  return (
-                    <div
-                      key={ob.id}
-                      className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 pb-5 border-b border-outline-variant last:border-0 last:pb-0"
-                    >
-                        <div className="flex flex-col gap-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-title-lg text-title-lg text-on-surface">{ob.feeNameSnapshot}</h3>
-                        </div>
-                        <p className="font-body-md text-body-md text-on-surface-variant mt-1">
-                          Due {ob.dueDate ? ob.dueDate : '—'} · {obligationStatusLabel(ob.status)}
-                        </p>
-                        </div>
-
-                      {/* Financial Breakdown (primary financial contacts only) */}
-                      {canViewPrimaryFinancialData && (
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 py-5 border-b border-outline-variant">
-                          <div className="p-3 rounded-lg bg-surface-container-low">
-                            <p className="font-label-md text-label-md text-on-surface-variant">Original</p>
-                            <p className="font-title-lg text-title-lg text-on-surface tabular-nums mt-1">
-                              {formatCedi(ob.originalAmountMinor, ob.currency)}
-                            </p>
-                          </div>
-                          <div className="p-3 rounded-lg bg-surface-container-low">
-                            <p className="font-label-md text-label-md text-on-surface-variant">Paid</p>
-                            <p className="font-title-lg text-title-lg text-tertiary tabular-nums mt-1">
-                              {formatCedi(paidMinor.toString(), ob.currency)}
-                            </p>
-                          </div>
-                          <div className="p-3 rounded-lg bg-surface-container-low">
-                            <p className="font-label-md text-label-md text-on-surface-variant">Remaining</p>
-                            <p className="font-title-lg text-title-lg text-primary tabular-nums mt-1">
-                              {formatCedi(remainingMinor.toString(), ob.currency)}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Actions */}
-                      <div className="flex items-center justify-end gap-3 pt-5">
-                        <button
-                          type="button"
-                          onClick={() => void onNavigateToPaymentReview(ob.id)}
-                          className="px-5 h-11 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors duration-200 active:scale-95"
-                        >
-                          Details
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void onNavigateToPaymentReview(ob.id)}
-                          className="px-6 h-11 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary transition-colors duration-200 active:scale-95 focus:outline-none focus:ring-2 focus:ring-primary-container focus:ring-offset-2"
-                        >
-                          Pay
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
           )}
+        </aside>
 
-          {(settledObligations.length > 0) && (
-            <div>
-              <h2 className="font-label-md text-label-md text-on-surface-variant tracking-wider mb-4">
-                SETTLED & CANCELLED ({settledObligations.length})
-              </h2>
-              <div className="space-y-4">
-                {settledObligations.map((ob) => (
-                  <div key={ob.id} className="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 overflow-hidden flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                    <div>
-                      <h3 className="font-title-lg text-title-lg text-on-surface">{ob.feeNameSnapshot}</h3>
-                      <p className="font-body-md text-body-md text-on-surface-variant tabular-nums mt-0.5">
-                        {formatCedi(ob.paidMinor || '0', ob.currency)} paid · Settled
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="inline-flex items-center px-3 py-1 rounded-full font-label-sm text-label-sm bg-tertiary-fixed text-on-tertiary-fixed-variant">
-                        Settled
-                      </span>
-                    </div>
-                  </div>
-                ))}
+        <div className="flex flex-col gap-8">
+          {outstandingObligations.length > 0 && (
+            <section aria-labelledby="outstanding-heading" className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <h2 id="outstanding-heading" className="text-base font-semibold tracking-tight text-ink">
+                  Outstanding &amp; partial
+                </h2>
+                <span className="inline-flex items-center rounded-pill border border-line bg-surface-2 px-2.5 py-1 text-xs font-semibold tabular-nums text-ink-2">
+                  {countLabel(outstandingObligations.length)}
+                </span>
               </div>
-            </div>
+
+              <Card className="overflow-hidden p-0">
+                <ul className="flex flex-col divide-y divide-line">
+                  {outstandingObligations.map((ob) => {
+                    const paidMinor = BigInt(ob.paidMinor || '0');
+                    const originalMinor = BigInt(ob.originalAmountMinor);
+                    const remainingMinor = originalMinor - paidMinor;
+                    return (
+                      <li key={ob.id} className="flex flex-col gap-4 p-4 sm:p-5">
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-base font-semibold text-ink">{ob.feeNameSnapshot}</h3>
+                              {ob.isOverdue && <Badge tone="error">Overdue</Badge>}
+                            </div>
+                            <p className="mt-1 text-sm text-ink-2">
+                              {`Due ${ob.dueDate ? formatCalendarDate(ob.dueDate) : 'No due date'} · ${obligationStatusLabel(ob.status)}`}
+                            </p>
+                          </div>
+                          <p className="shrink-0 text-lg font-semibold tabular-nums text-ink">
+                            {formatCedi(ob.outstandingMinor, ob.currency)}
+                          </p>
+                        </div>
+
+                        {canViewPrimaryFinancialData && (
+                          <dl className="flex flex-col gap-1.5 rounded-control bg-surface-2 px-4 py-3.5 sm:grid sm:grid-cols-3 sm:gap-3">
+                            <div className="flex items-baseline justify-between gap-3 sm:block">
+                              <dt className="text-sm text-ink-2 sm:text-xs">Original</dt>
+                              <dd className="text-sm font-semibold tabular-nums text-ink sm:mt-0.5">
+                                {formatCedi(ob.originalAmountMinor, ob.currency)}
+                              </dd>
+                            </div>
+                            <div className="flex items-baseline justify-between gap-3 sm:block">
+                              <dt className="text-sm text-ink-2 sm:text-xs">Paid</dt>
+                              <dd className="text-sm font-semibold tabular-nums text-ok sm:mt-0.5">
+                                {formatCedi(paidMinor.toString(), ob.currency)}
+                              </dd>
+                            </div>
+                            <div className="flex items-baseline justify-between gap-3 sm:block">
+                              <dt className="text-sm text-ink-2 sm:text-xs">Remaining</dt>
+                              <dd className="text-sm font-semibold tabular-nums text-brand-strong sm:mt-0.5">
+                                {formatCedi(remainingMinor.toString(), ob.currency)}
+                              </dd>
+                            </div>
+                          </dl>
+                        )}
+
+                        <div className="flex items-center justify-end gap-2.5">
+                          <Button type="button" variant="secondary" onClick={() => void onNavigateToPaymentReview(ob.id)}>
+                            Details
+                          </Button>
+                          <Button type="button" onClick={() => void onNavigateToPaymentReview(ob.id)} className="min-w-24">
+                            Pay
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
+            </section>
+          )}
+
+          {settledObligations.length > 0 && (
+            <section aria-labelledby="settled-obligations-heading" className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <h2 id="settled-obligations-heading" className="text-base font-semibold tracking-tight text-ink">
+                  Settled &amp; cancelled
+                </h2>
+                <span className="inline-flex items-center rounded-pill border border-line bg-surface-2 px-2.5 py-1 text-xs font-semibold tabular-nums text-ink-2">
+                  {countLabel(settledObligations.length)}
+                </span>
+              </div>
+
+              <Card className="overflow-hidden p-0">
+                <ul className="flex flex-col divide-y divide-line">
+                  {settledObligations.map((ob) => (
+                    <li key={ob.id} className="flex items-center justify-between gap-4 p-4 sm:p-5">
+                      <div className="min-w-0">
+                        <h3 className="truncate text-base font-semibold text-ink">{ob.feeNameSnapshot}</h3>
+                        <p className="mt-0.5 text-sm tabular-nums text-ink-2">
+                          {formatCedi(ob.paidMinor || '0', ob.currency)} paid · {obligationStatusLabel(ob.status)}
+                        </p>
+                      </div>
+                      <Badge tone="settled">{obligationStatusLabel(ob.status)}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            </section>
           )}
 
           {obligations.length === 0 && (
-            <Card className="p-8 text-center border border-outline-variant rounded-xl bg-surface-container-lowest">
-              <p className="text-sm text-on-surface-variant">No obligations recorded.</p>
-            </Card>
+            <Card className="p-8 text-center text-sm text-ink-2">No obligations recorded.</Card>
           )}
-        </section>
+        </div>
       </div>
     </div>
   );
