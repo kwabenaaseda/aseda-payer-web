@@ -15,3 +15,5 @@ node_modules
 .next/
 .DS_Store
 docs/design
+# TypeScript incremental build cache
+*.tsbuildinfo
