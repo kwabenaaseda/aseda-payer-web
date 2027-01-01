@@ -14,6 +14,11 @@ export type PortalRoute =
   | { view: 'advance-credit' }
   | { view: 'advance-credit-account'; beneficiaryId: number }
   | { view: 'advance-credit-fund'; beneficiaryId: number }
+  | { view: 'products' }
+  | { view: 'product'; productId: number }
+  | { view: 'purchase-checkout' }
+  | { view: 'purchases' }
+  | { view: 'purchase'; purchaseOrderId: number }
   | { view: 'access' };
 
 const POSITIVE_ID = /^[1-9]\d{0,15}$/;
@@ -37,6 +42,8 @@ export function portalRouteToSearch(route: PortalRoute): string {
   }
   if (route.view === 'obligation' || route.view === 'payment') params.set('obligationId', String(route.obligationId));
   if (route.view === 'transaction') params.set('paymentId', String(route.paymentId));
+  if (route.view === 'product') params.set('productId', String(route.productId));
+  if (route.view === 'purchase') params.set('purchaseOrderId', String(route.purchaseOrderId));
   if (route.view === 'payment-status') {
     params.set('reference', route.reference);
     if (route.purpose !== 'unknown') params.set('purpose', route.purpose);
@@ -61,6 +68,20 @@ export function parsePortalRoute(search: string): PortalRoute | null {
       return { view: 'advance-credit' };
     case 'access':
       return { view: 'access' };
+    case 'products':
+      return { view: 'products' };
+    case 'purchase-checkout':
+      return { view: 'purchase-checkout' };
+    case 'purchases':
+      return { view: 'purchases' };
+    case 'product': {
+      const productId = positiveId(params.get('productId'));
+      return productId === null ? null : { view: 'product', productId };
+    }
+    case 'purchase': {
+      const purchaseOrderId = positiveId(params.get('purchaseOrderId'));
+      return purchaseOrderId === null ? null : { view: 'purchase', purchaseOrderId };
+    }
     case 'beneficiary': {
       const beneficiaryId = positiveId(params.get('beneficiaryId'));
       return beneficiaryId === null ? null : { view: 'beneficiary', beneficiaryId };

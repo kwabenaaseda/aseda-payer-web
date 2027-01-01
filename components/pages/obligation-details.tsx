@@ -76,6 +76,18 @@ export function ObligationDetailsPage({
                 <dd className="text-base font-semibold tabular-nums text-ok">{money(obligation.paidMinor)}</dd>
               </div>
             )}
+            {obligation.creditAllocatedMinor !== undefined && BigInt(obligation.creditAllocatedMinor) > 0n && (
+              <div className="flex items-center justify-between gap-4 py-3.5">
+                <dt className="text-sm text-ink-2">Advance credit applied</dt>
+                <dd className="text-base font-semibold tabular-nums text-ok">{money(obligation.creditAllocatedMinor)}</dd>
+              </div>
+            )}
+            {obligation.reservedMinor !== undefined && BigInt(obligation.reservedMinor) > 0n && (
+              <div className="flex items-center justify-between gap-4 py-3.5">
+                <dt className="text-sm text-ink-2">Reserved by active holds</dt>
+                <dd className="text-base font-semibold tabular-nums text-ink">{money(obligation.reservedMinor)}</dd>
+              </div>
+            )}
             <div className="flex items-center justify-between gap-4 pt-3.5">
               <dt className="text-base font-semibold text-ink">Outstanding</dt>
               <dd className={`text-xl font-semibold tabular-nums ${overdue ? 'text-danger' : 'text-brand-strong'}`}>
@@ -83,6 +95,12 @@ export function ObligationDetailsPage({
               </dd>
             </div>
           </dl>
+          {(obligation.reservedMinor !== undefined && BigInt(obligation.reservedMinor) > 0n) ||
+          (obligation.creditAllocatedMinor !== undefined && BigInt(obligation.creditAllocatedMinor) > 0n) ? (
+            <p className="mt-3 text-xs leading-5 text-ink-2">
+              Outstanding is the amount due after payments, advance credit applied and active reservations.
+            </p>
+          ) : null}
 
           <div className="mt-6 flex flex-col gap-3 border-t border-line pt-6">
             {canPay ? (

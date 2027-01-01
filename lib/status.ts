@@ -99,6 +99,19 @@ export function isTerminalUnpaidStatus(status: string | null | undefined): boole
   return status === 'failed' || status === 'expired' || status === 'cancelled';
 }
 
+/** purchase_order.status is only pending or paid; paid is the completed state for the payer. */
+export function purchaseStatusInfo(status: string | null | undefined): StatusInfo {
+  switch (status) {
+    case 'paid':
+    case 'completed':
+      return { label: 'Paid', tone: 'settled' };
+    case 'pending':
+      return { label: 'Pending payment', tone: 'pending' };
+    default:
+      return { label: status ? humanise(status) : 'Status unavailable', tone: 'neutral' };
+  }
+}
+
 export function accessStatusInfo(status: string): StatusInfo {
   switch (status) {
     case 'active':

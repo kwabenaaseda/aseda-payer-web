@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowLeft, Inbox, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Inbox, RefreshCw, ShieldAlert } from 'lucide-react';
 import { Button } from './button';
 import { Card } from './card';
 import { Notice } from './notice';
@@ -104,6 +104,32 @@ export function ErrorNotice({
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+export function PermissionNotice({
+  title,
+  children,
+  back,
+  action,
+}: {
+  title: string;
+  children: ReactNode;
+  back?: { label: string; onClick: () => void };
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-5">
+      {back && <BackLink label={back.label} onClick={back.onClick} />}
+      <Card className="flex flex-col items-start gap-3 p-6 sm:p-8">
+        <span className="grid h-10 w-10 place-items-center rounded-pill bg-surface-2 text-ink-3" aria-hidden="true">
+          <ShieldAlert className="h-5 w-5" />
+        </span>
+        <h1 className="text-xl font-semibold tracking-tight text-balance text-ink sm:text-2xl">{title}</h1>
+        <p className="max-w-xl text-sm leading-6 text-pretty text-ink-2">{children}</p>
+        {action && <div className="mt-1">{action}</div>}
+      </Card>
     </div>
   );
 }
