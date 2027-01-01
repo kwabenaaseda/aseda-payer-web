@@ -4,6 +4,10 @@ import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { formatCedi } from '@/lib/format';
 import type { PortalCreditBalance, PortalFeeDefinition } from '@/lib/portal-api';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Notice } from '@/components/ui/notice';
 
 type AdvanceFundsPageProps = {
   beneficiary: { id: number; firstName: string; lastName: string; organisationName: string };
@@ -37,79 +41,95 @@ export function AdvanceFundsPage({ beneficiary, creditBalances, feeDefinitions, 
   };
 
   return (
-    <section className="space-y-space-lg">
-      <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)]">
-        <ArrowLeft className="h-3.5 w-3.5" /> Back to advance credit
+    <div className="flex flex-col gap-6">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex w-fit items-center gap-1.5 rounded-control px-1 py-1 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:text-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to advance credit
       </button>
-      <div>
-        <p className="font-label-md text-label-md text-[var(--on-surface-variant)]">{beneficiary.organisationName}</p>
-        <h1 className="font-headline-lg text-headline-lg text-[var(--on-surface)]">Add Advance Funds</h1>
-        <p className="mt-1 text-sm text-[var(--on-surface-variant)]">Fund advance credit for {beneficiary.firstName} {beneficiary.lastName}.</p>
-      </div>
 
-      {error && <div role="alert" className="rounded-2xl border border-[var(--error)] bg-[var(--error-container)] p-4 text-sm text-[var(--on-error-container)]">{error}</div>}
+      <header>
+        <p className="text-sm text-ink-2">{beneficiary.organisationName}</p>
+        <h1 className="mt-0.5 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Add Advance Funds</h1>
+        <p className="mt-1.5 text-sm text-ink-2 sm:text-base">
+          Fund advance credit for {beneficiary.firstName} {beneficiary.lastName}.
+        </p>
+      </header>
 
-      <div className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-5 space-y-4">
-        <label className="block text-sm font-semibold text-[var(--on-surface)]">
+      {error && <Notice tone="danger" role="alert">{error}</Notice>}
+
+      <Card className="flex max-w-2xl flex-col gap-5 p-5 sm:p-6">
+        <label className="flex flex-col gap-2 text-sm font-semibold text-ink">
           Funding amount (GHS)
-          <input
+          <Input
             type="text"
             inputMode="decimal"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             placeholder="0.00"
-            className="mt-1.5 w-full rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-low)] px-3 py-2 text-sm"
+            className="font-semibold tabular-nums"
           />
         </label>
 
-        <div className="space-y-2">
-          <p className="text-sm font-semibold text-[var(--on-surface)]">Distribution</p>
-          <p className="text-xs text-[var(--on-surface-variant)]">Allocate the funding amount across your organisation’s fee definitions, or leave unallocated as General credit.</p>
+        <div className="flex flex-col gap-3 border-t border-line pt-5">
+          <div>
+            <p className="text-sm font-semibold text-ink">Distribution</p>
+            <p className="mt-1 text-sm text-ink-2">
+              Allocate the funding amount across your organisation’s fee definitions, or leave unallocated as General credit.
+            </p>
+          </div>
+
           {feeDefinitions.length === 0 ? (
-            <p className="text-sm text-[var(--on-surface-variant)]">No active fee definitions are configured for this organisation. Funds can only be added as General credit.</p>
+            <p className="text-sm text-ink-2">No active fee definitions are configured for this organisation. Funds can only be added as General credit.</p>
           ) : (
-            feeDefinitions.map((d) => (
-              <label key={d.id} className="flex items-center gap-3 text-sm">
-                <span className="w-32 text-[var(--on-surface-variant)]">{d.name}</span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={distribution[d.id] ?? ''}
-                  onChange={(e) => setDistribution((draft) => ({ ...draft, [d.id]: e.target.value }))}
-                  placeholder="0.00"
-                  className="flex-1 rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-low)] px-3 py-2 text-sm"
-                />
-              </label>
-            ))
+            <div className="flex flex-col gap-2.5">
+              {feeDefinitions.map((d) => (
+                <label key={d.id} className="grid grid-cols-[minmax(0,1fr)_8rem] items-center gap-3 text-sm text-ink-2 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                  <span className="truncate">{d.name}</span>
+                  <Input
+                    type="text"
+                    inputMode="decimal"
+                    value={distribution[d.id] ?? ''}
+                    onChange={(e) => setDistribution((draft) => ({ ...draft, [d.id]: e.target.value }))}
+                    placeholder="0.00"
+                    className="text-right tabular-nums sm:text-left"
+                  />
+                </label>
+              ))}
+            </div>
           )}
-          <label className="flex items-center gap-3 text-sm border-t border-[var(--outline-variant)] pt-2">
-            <span className="w-32 text-[var(--on-surface-variant)]">General (unallocated)</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={distribution['general'] ?? ''}
-              onChange={(e) => setDistribution((draft) => ({ ...draft, general: e.target.value }))}
-              placeholder="0.00"
-              className="flex-1 rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-low)] px-3 py-2 text-sm"
-            />
+
+          <div className="border-t border-line pt-3">
+            <label className="grid grid-cols-[minmax(0,1fr)_8rem] items-center gap-3 text-sm text-ink-2 sm:grid-cols-[10rem_minmax(0,1fr)]">
+              <span className="truncate">General (unallocated)</span>
+              <Input
+                type="text"
+                inputMode="decimal"
+                value={distribution['general'] ?? ''}
+                onChange={(e) => setDistribution((draft) => ({ ...draft, general: e.target.value }))}
+                placeholder="0.00"
+                className="text-right tabular-nums sm:text-left"
+              />
+            </label>
             {generalBalance && (
-              <span className="text-xs text-[var(--on-surface-variant)]">Existing: {formatCedi(generalBalance.balanceMinor, generalBalance.currency)}</span>
+              <p className="mt-2 text-xs text-ink-2">
+                Existing general credit: {formatCedi(generalBalance.balanceMinor, generalBalance.currency)}
+              </p>
             )}
-          </label>
-          <p className="text-xs text-[var(--on-surface-variant)]">
-            Allocated: {formatCedi(String(distTotal), 'GHS')} of {formatCedi(String(amountMinor), 'GHS')}
+          </div>
+
+          <p className="text-sm tabular-nums text-ink-2">
+            Allocated: <span className="font-semibold text-ink">{formatCedi(String(distTotal), 'GHS')}</span> of{' '}
+            <span className="font-semibold text-ink">{formatCedi(String(amountMinor), 'GHS')}</span>
           </p>
         </div>
 
-        <button
-          type="button"
-          disabled={!valid || busy}
-          onClick={handleSubmit}
-          className="w-full rounded-xl bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-        >
+        <Button type="button" size="lg" disabled={!valid || busy} onClick={handleSubmit} className="w-full sm:self-start sm:px-8">
           {busy ? 'Processing…' : 'Continue to review'}
-        </button>
-      </div>
-    </section>
+        </Button>
+      </Card>
+    </div>
   );
 }

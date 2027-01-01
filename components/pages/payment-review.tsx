@@ -1,8 +1,10 @@
+import { ArrowLeft, CreditCard } from 'lucide-react';
 import { formatCalendarDate } from '@/lib/format';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { ArrowLeft, CreditCard, Receipt } from 'lucide-react';
 import type { PortalObligationDetail } from '@/lib/portal-api';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Notice } from '@/components/ui/notice';
 
 interface PaymentReviewPageProps {
   obligation: PortalObligationDetail;
@@ -54,131 +56,159 @@ export function PaymentReviewPage({
   const totalPayable = (BigInt(newMoneyPrincipal) + BigInt(payerContribution)).toString();
 
   return (
-    <section className="space-y-space-lg">
-      <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)]">
-        <ArrowLeft className="h-3.5 w-3.5" /> Back to obligation
+    <div className="flex flex-col gap-6">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex w-fit items-center gap-1.5 rounded-control px-1 py-1 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:text-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to obligation
       </button>
 
-      <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-lg overflow-hidden">
-        <div className="flex items-center gap-3 mb-space-md">
-          <div className="w-10 h-10 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center shrink-0">
-            <CreditCard className="h-5 w-5" />
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+        <Card className="p-5 sm:p-6">
+          <div className="flex items-center gap-3.5">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-control bg-brand-soft text-brand-strong" aria-hidden="true">
+              <CreditCard className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">Review payment</h1>
+              <p className="mt-0.5 truncate text-sm text-ink-2">
+                {obligation.feeNameSnapshot} · {obligation.organisationName}
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="font-headline-md text-headline-md text-on-surface">Review payment</h1>
-            <p className="font-body-sm text-body-sm text-on-surface-variant">{obligation.feeNameSnapshot} · {obligation.organisationName}</p>
-          </div>
-        </div>
-        <p className="font-body-md text-body-md text-on-surface-variant">{obligation.beneficiary.firstName} {obligation.beneficiary.lastName} · {obligation.periodLabel}</p>
 
-        <dl className="mt-space-md grid grid-cols-2 gap-space-md border-t border-outline-variant pt-space-md text-sm">
-          <div>
-            <dt className="font-body-sm text-body-sm text-on-surface-variant">Outstanding</dt>
-            <dd className="font-title-lg text-title-lg tabular-nums text-on-surface">{formatCedi(obligation.outstandingMinor, obligation.currency)}</dd>
-          </div>
-          <div>
-            <dt className="font-body-sm text-body-sm text-on-surface-variant">Due date</dt>
-            <dd className="font-title-lg text-title-lg text-on-surface">{formatCalendarDate(obligation.dueDate)}</dd>
-          </div>
-        </dl>
+          <p className="mt-4 text-sm text-ink-2">
+            {obligation.beneficiary.firstName} {obligation.beneficiary.lastName} · {obligation.periodLabel}
+          </p>
 
-        {checkoutAmount && BigInt(decimalToMinor(checkoutAmount)) > 0n && (
-          <dl className="mt-space-md grid grid-cols-2 sm:grid-cols-3 gap-space-md border-t border-outline-variant pt-space-md text-sm">
+          <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-4">
             <div>
-              <dt className="font-body-sm text-body-sm text-on-surface-variant">Original obligation</dt>
-              <dd className="font-bold tabular-nums text-on-surface">{formatCedi(obligation.originalAmountMinor, obligation.currency)}</dd>
+              <dt className="text-sm text-ink-2">Outstanding</dt>
+              <dd className="mt-0.5 text-lg font-semibold tabular-nums text-ink">
+                {formatCedi(obligation.outstandingMinor, obligation.currency)}
+              </dd>
             </div>
             <div>
-              <dt className="font-body-sm text-body-sm text-on-surface-variant">Outstanding</dt>
-              <dd className="font-bold tabular-nums text-on-surface">{formatCedi(obligation.outstandingMinor, obligation.currency)}</dd>
-            </div>
-            {creditAmount && BigInt(decimalToMinor(creditAmount)) > 0n && (
-              <div>
-                <dt className="font-body-sm text-body-sm text-on-surface-variant">Credit applied</dt>
-                <dd className="font-bold tabular-nums text-on-surface">{formatCedi(decimalToMinor(creditAmount), obligation.currency)}</dd>
-              </div>
-            )}
-            <div>
-              <dt className="font-body-sm text-body-sm text-on-surface-variant">Amount towards obligation</dt>
-              <dd className="font-bold tabular-nums text-on-surface">{formatCedi(decimalToMinor(checkoutAmount), obligation.currency)}</dd>
-            </div>
-            <div>
-              <dt className="font-body-sm text-body-sm text-on-surface-variant">Remaining principal</dt>
-              <dd className="font-bold tabular-nums text-on-surface">{formatCedi(newMoneyPrincipal, obligation.currency)}</dd>
-            </div>
-            <div>
-              <dt className="font-body-sm text-body-sm text-on-surface-variant">Payer contribution (2%)</dt>
-              <dd className="font-bold tabular-nums text-on-surface">{formatCedi(payerContribution, obligation.currency)}</dd>
-            </div>
-            <div className="col-span-2 sm:col-span-3">
-              <dt className="font-body-sm text-body-sm text-on-surface-variant">Total payable</dt>
-              <dd className="font-headline-sm text-headline-sm tabular-nums text-on-surface">{formatCedi(totalPayable, obligation.currency)}</dd>
+              <dt className="text-sm text-ink-2">Due date</dt>
+              <dd className="mt-0.5 text-lg font-semibold text-ink">{formatCalendarDate(obligation.dueDate)}</dd>
             </div>
           </dl>
-        )}
 
-        <div className="mt-space-md space-y-space-md">
-          <label className="block text-sm font-semibold text-on-surface">
-            Amount towards obligation ({obligation.currency})
-            <Input
-              type="number"
-              inputMode="decimal"
-              min="0.01"
-              step="0.01"
-              max={minorToInput(obligation.outstandingMinor)}
-              value={checkoutAmount}
-              onChange={(event) => onCheckoutAmountChange(event.target.value)}
-              className="mt-1.5"
-            />
-          </label>
-
-          <label className="block text-sm font-semibold text-on-surface">
-            Credit to apply (optional)
-            <Input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.01"
-              value={creditAmount}
-              onChange={(event) => onCreditAmountChange(event.target.value)}
-              className="mt-1.5"
-            />
-          </label>
-
-          {creditAmount && BigInt(decimalToMinor(creditAmount)) > 0n && (
-            <label className="block text-sm font-semibold text-on-surface">
-              Credit category
-              <select
-                value={creditCategory}
-                onChange={(event) => onCreditCategoryChange(event.target.value)}
-                className="mt-1.5 w-full h-11 rounded-lg bg-surface-container-lowest border border-outline-variant font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors px-3"
-              >
-                <option value="general">General</option>
-                <option value="feeding">Feeding</option>
-                <option value="tuition">Tuition</option>
-                <option value="stationery">Stationery</option>
-              </select>
+          <div className="mt-6 flex flex-col gap-4 border-t border-line pt-6">
+            <label className="flex flex-col gap-2 text-sm font-semibold text-ink">
+              Amount towards obligation ({obligation.currency})
+              <Input
+                type="number"
+                inputMode="decimal"
+                min="0.01"
+                step="0.01"
+                max={minorToInput(obligation.outstandingMinor)}
+                value={checkoutAmount}
+                onChange={(event) => onCheckoutAmountChange(event.target.value)}
+                className="font-semibold tabular-nums"
+              />
             </label>
-          )}
 
-          <p className="font-body-sm text-body-sm text-on-surface-variant">
-            Enter the principal amount towards the obligation. A 2% payer contribution is added to calculate the total payable. The organisation&apos;s separate contribution is not shown as payer income. A partial amount is allowed when it does not exceed the outstanding balance.
-          </p>
-          <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">This local checkout uses Paystack Test Mode. It will not charge real funds.</p>
+            <label className="flex flex-col gap-2 text-sm font-semibold text-ink">
+              Credit to apply (optional)
+              <Input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                value={creditAmount}
+                onChange={(event) => onCreditAmountChange(event.target.value)}
+                className="font-semibold tabular-nums"
+              />
+            </label>
 
-          {checkoutError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{checkoutError}</p>}
+            {creditAmount && BigInt(decimalToMinor(creditAmount)) > 0n && (
+              <label className="flex flex-col gap-2 text-sm font-semibold text-ink">
+                Credit category
+                <select
+                  value={creditCategory}
+                  onChange={(event) => onCreditCategoryChange(event.target.value)}
+                  className="h-12 w-full rounded-control border border-line-2 bg-surface px-3 text-base text-ink transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25"
+                >
+                  <option value="general">General</option>
+                  <option value="feeding">Feeding</option>
+                  <option value="tuition">Tuition</option>
+                  <option value="stationery">Stationery</option>
+                </select>
+              </label>
+            )}
 
-          <Button
-            type="button"
-            disabled={checkoutBusy}
-            onClick={onContinue}
-            className="w-full sm:w-auto"
-          >
-            {checkoutBusy ? 'Connecting to Paystack…' : 'Continue to Mobile Money'}
-          </Button>
-        </div>
+            <p className="text-sm leading-6 text-ink-2">
+              Enter the principal amount towards the obligation. A 2% payer contribution is added to calculate the total payable. The organisation&apos;s separate contribution is not shown as payer income. A partial amount is allowed when it does not exceed the outstanding balance.
+            </p>
+
+            <Notice tone="warning">This local checkout uses Paystack Test Mode. It will not charge real funds.</Notice>
+
+            {checkoutError && (
+              <Notice tone="danger" role="alert">{checkoutError}</Notice>
+            )}
+
+            <Button type="button" size="lg" disabled={checkoutBusy} onClick={onContinue} className="w-full sm:w-auto sm:self-start sm:px-8">
+              {checkoutBusy ? 'Connecting to Paystack…' : 'Continue to Mobile Money'}
+            </Button>
+          </div>
+        </Card>
+
+        {checkoutAmount && BigInt(decimalToMinor(checkoutAmount)) > 0n && (
+          <Card className="p-5 sm:p-6">
+            <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-ink-2">Payment breakdown</h2>
+            <dl className="mt-4 flex flex-col divide-y divide-line">
+              <div className="flex items-center justify-between gap-4 py-3">
+                <dt className="text-sm text-ink-2">Original obligation</dt>
+                <dd className="text-sm font-semibold tabular-nums text-ink">
+                  {formatCedi(obligation.originalAmountMinor, obligation.currency)}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-3">
+                <dt className="text-sm text-ink-2">Outstanding</dt>
+                <dd className="text-sm font-semibold tabular-nums text-ink">
+                  {formatCedi(obligation.outstandingMinor, obligation.currency)}
+                </dd>
+              </div>
+              {creditAmount && BigInt(decimalToMinor(creditAmount)) > 0n && (
+                <div className="flex items-center justify-between gap-4 py-3">
+                  <dt className="text-sm text-ink-2">Credit applied</dt>
+                  <dd className="text-sm font-semibold tabular-nums text-ink">
+                    {formatCedi(decimalToMinor(creditAmount), obligation.currency)}
+                  </dd>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-4 py-3">
+                <dt className="text-sm text-ink-2">Amount towards obligation</dt>
+                <dd className="text-sm font-semibold tabular-nums text-ink">
+                  {formatCedi(decimalToMinor(checkoutAmount), obligation.currency)}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-3">
+                <dt className="text-sm text-ink-2">Remaining principal</dt>
+                <dd className="text-sm font-semibold tabular-nums text-ink">
+                  {formatCedi(newMoneyPrincipal, obligation.currency)}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-3">
+                <dt className="text-sm text-ink-2">Payer contribution (2%)</dt>
+                <dd className="text-sm font-semibold tabular-nums text-ink">
+                  {formatCedi(payerContribution, obligation.currency)}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4 pt-4">
+                <dt className="text-base font-semibold text-ink">Total payable</dt>
+                <dd className="text-xl font-semibold tabular-nums text-ink">
+                  {formatCedi(totalPayable, obligation.currency)}
+                </dd>
+              </div>
+            </dl>
+          </Card>
+        )}
       </div>
-    </section>
+    </div>
   );
 }
 

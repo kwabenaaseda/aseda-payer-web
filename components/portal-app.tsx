@@ -3,7 +3,9 @@
 import { Button } from './ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { AsedaLogo } from '@/components/aseda-logo';
+import { Badge } from '@/components/ui/badge';
+import { Notice } from '@/components/ui/notice';
+import { BrandLogo } from '@/components/ui/brand-logo';
 import { Sidebar } from '@/components/sidebar';
 import { TopNavBar } from '@/components/nav/top-navbar';
 import { OverviewPage } from '@/components/pages/overview';
@@ -20,17 +22,15 @@ import { TransactionDetailPage } from '@/components/pages/transaction-detail';
 
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  AlertCircle,
   ArrowLeft,
-  CheckCircle2,
+  ChevronRight,
   CircleHelp,
   CreditCard,
-  FileText,
   Home,
-  LogOut,
   Receipt,
   ShieldCheck,
   Users,
+  X,
 } from 'lucide-react';
 import {
   getPortalBeneficiary,
@@ -134,15 +134,40 @@ function PaymentResolveCard({
 }) {
   if (status !== 'unresolved') return null;
   return (
-    <div className="space-y-2">
-      <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-bold">Payment outcome is still being verified</p><p className="mt-1">Do not start a second payment yet. Refresh this page shortly while we confirm the provider outcome.</p></div>
-      <section className="mt-4 rounded-xl border border-[#FBBF24] bg-[#FFFBEB] p-3 text-sm">
-        <p className="mb-2 text-[var(--on-surface-variant)] font-semibold">Resolve this payment attempt</p>
-        <label className="grid gap-1 text-xs font-semibold text-[var(--on-surface)]"><span>Action</span><select className="stage-input w-full" value={action ?? ''} onChange={(event) => onActionChange(event.target.value as 'mark_failed' | 'retry')}><option value="">Select action</option><option value="mark_failed">Record as failed</option><option value="retry">Start a new payment attempt</option></select></label>
-        <label className="grid gap-1 text-xs font-semibold text-[var(--on-surface)]"><span>Reason</span><input className="stage-input mb-2" value={reason} onChange={(event) => onReasonChange(event.target.value)} placeholder="Why are you resolving this attempt?" /></label>
-        {error && <p className="mt-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2 py-1 text-xs text-[#991B1B]">{error}</p>}
-        {result && <p className="mt-1 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-1 text-xs text-[#065F46]">{result}</p>}
-        <button type="button" disabled={resolving || !action || !reason.trim()} onClick={() => void onResolve()} className="mt-2 rounded-xl border border-[#c6c6cd] bg-white text-[#0b1c30] px-3 py-2 text-xs font-semibold hover:bg-[#eff4ff] transition" style={{ width: '100%', opacity: resolving ? 0.6 : 1 }}>{resolving ? 'Resolving…' : 'Resolve attempt'}</button>
+    <div className="flex flex-col gap-3">
+      <Notice tone="warning" role="status" title="Payment outcome is still being verified">
+        Do not start a second payment yet. Refresh this page shortly while we confirm the provider outcome.
+      </Notice>
+      <section className="rounded-control border border-line-2 bg-surface p-4">
+        <h2 className="text-sm font-semibold text-ink">Resolve this payment attempt</h2>
+        <div className="mt-3 flex flex-col gap-3">
+          <label className="flex flex-col gap-1.5 text-xs font-semibold text-ink">
+            Action
+            <select
+              className="h-11 w-full rounded-control border border-line-2 bg-surface px-3 text-sm text-ink transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25"
+              value={action ?? ''}
+              onChange={(event) => onActionChange(event.target.value as 'mark_failed' | 'retry')}
+            >
+              <option value="">Select action</option>
+              <option value="mark_failed">Record as failed</option>
+              <option value="retry">Start a new payment attempt</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1.5 text-xs font-semibold text-ink">
+            Reason
+            <Input
+              value={reason}
+              onChange={(event) => onReasonChange(event.target.value)}
+              placeholder="Why are you resolving this attempt?"
+              className="h-11 text-sm"
+            />
+          </label>
+          {error && <Notice tone="danger" role="alert">{error}</Notice>}
+          {result && <Notice tone="success" role="status">{result}</Notice>}
+          <Button type="button" variant="secondary" disabled={resolving || !action || !reason.trim()} onClick={() => void onResolve()} className="w-full">
+            {resolving ? 'Resolving…' : 'Resolve attempt'}
+          </Button>
+        </div>
       </section>
     </div>
   );
@@ -636,10 +661,10 @@ export function PortalApp() {
 
   if (booting) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md items-center justify-center p-6">
-        <div className="w-full rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-6 text-center">
-          <AsedaLogo brand="main" variant="full" loading={true} />
-          <p className="mt-4 text-sm font-medium text-[var(--on-surface-variant)]">Loading Aseda Payer Portal…</p>
+      <main className="flex min-h-screen items-center justify-center bg-canvas p-6">
+        <div className="flex w-full max-w-sm flex-col items-center gap-4 rounded-card border border-line bg-surface p-8 text-center shadow-card">
+          <BrandLogo className="h-10 w-auto" />
+          <p className="text-sm text-ink-2">Loading Aseda Payer Portal…</p>
         </div>
       </main>
     );
@@ -647,19 +672,21 @@ export function PortalApp() {
 
   if (!person || view.kind === 'auth_phone' || view.kind === 'auth_channel' || view.kind === 'auth_otp') {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
-        <div className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-6 shadow-sm sm:p-8">
+      <main className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-10">
+        <div className="w-full max-w-[420px]">
+          <div className="mb-6 flex flex-col items-center gap-2 text-center">
+            <BrandLogo className="h-11 w-auto" />
+            <p className="text-sm text-ink-2">Fee balances, payments and receipts in one place.</p>
+          </div>
+          <div className="rounded-card border border-line bg-surface p-6 shadow-card sm:p-8">
           <div className="mb-6 flex items-start justify-between gap-4">
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-container)] px-3 py-1 text-xs font-semibold text-[var(--primary)]">
-                <ShieldCheck className="h-3.5 w-3.5" /> Aseda Payer Portal
-              </span>
-              <h1 className="mt-3 text-2xl font-bold tracking-tight text-[var(--on-surface)]">
+              <h1 className="text-2xl font-semibold tracking-tight text-ink">
                 {showAuthHelp
                   ? 'Login and portal help'
                   : view.kind === 'auth_otp' ? 'Enter verification code' : view.kind === 'auth_channel' ? 'Choose how to receive your code' : 'Sign in with your phone'}
               </h1>
-              <p className="mt-1.5 text-sm text-[var(--on-surface-variant)]">
+              <p className="mt-2 text-sm leading-6 text-ink-2">
                 {showAuthHelp
                   ? 'Follow these steps to sign in and get help if a code cannot be delivered.'
                   : view.kind === 'auth_otp'
@@ -675,7 +702,7 @@ export function PortalApp() {
                 aria-label="Login and portal help"
                 title="Login and portal help"
                 onClick={() => setShowAuthHelp(true)}
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--outline-variant)] text-[var(--primary)] transition hover:bg-[var(--surface-container-low)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-pill border border-line text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               >
                 <CircleHelp className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -683,59 +710,52 @@ export function PortalApp() {
           </div>
 
           {authError && !showAuthHelp && (
-            <div role="alert" className="mb-4 flex items-start gap-2 rounded-xl bg-[var(--error-container)] p-3 text-sm text-[var(--error)]">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{authError}</span>
-            </div>
+            <Notice tone="danger" role="alert" className="mb-5">{authError}</Notice>
           )}
 
           {showAuthHelp ? (
-            <div className="space-y-5 text-sm leading-6 text-[var(--on-surface-variant)]">
+            <div className="flex flex-col gap-5 text-sm leading-6 text-ink-2">
               <section aria-labelledby="payer-login-steps">
-                <h2 id="payer-login-steps" className="text-base font-semibold text-[var(--on-surface)]">How to sign in</h2>
-                <ol className="mt-2 list-decimal space-y-2 pl-5">
+                <h2 id="payer-login-steps" className="text-base font-semibold text-ink">How to sign in</h2>
+                <ol className="mt-2 flex list-decimal flex-col gap-2 pl-5">
                   <li>Enter the phone number your organisation has on file for your beneficiary contact relationship. Include the country code if you use an international number.</li>
-                  <li>Select <strong className="text-[var(--on-surface)]">Continue</strong>, then choose <strong className="text-[var(--on-surface)]">Email me a verification code</strong>. The code goes to the eligible contact email saved by your organisation; you cannot choose a different destination here.</li>
+                  <li>Select <strong className="font-semibold text-ink">Continue</strong>, then choose <strong className="font-semibold text-ink">Email me a verification code</strong>. The code goes to the eligible contact email saved by your organisation; you cannot choose a different destination here.</li>
                   <li>Check that email inbox and its spam or junk folder. Enter the latest code in the portal. Codes expire after 10 minutes.</li>
                   <li>After verification, choose an organisation to open its payer information.</li>
                 </ol>
               </section>
 
-              <section aria-labelledby="payer-delivery-help" className="rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-low)] p-4">
-                <h2 id="payer-delivery-help" className="text-base font-semibold text-[var(--on-surface)]">If your code could not be delivered</h2>
+              <section aria-labelledby="payer-delivery-help" className="rounded-control border border-line bg-surface-2 p-4">
+                <h2 id="payer-delivery-help" className="text-base font-semibold text-ink">If your code could not be delivered</h2>
                 <p className="mt-2">You may see: “We could not deliver a verification code. Check your contact details with the organisation or try again later.” This message is general and does not identify which detail needs attention.</p>
-                <ul className="mt-2 list-disc space-y-2 pl-5">
+                <ul className="mt-2 flex list-disc flex-col gap-2 pl-5">
                   <li>Check that you entered the phone number, including its country code, that your organisation has on file.</li>
                   <li>Check the inbox and spam or junk folder for the email address your organisation recorded for you.</li>
                   <li>Contact your organisation and ask them to confirm that your beneficiary contact access is active and that your phone number and email address are current.</li>
                   <li>If you just requested a code, wait before trying again. Repeated requests can trigger a temporary limit.</li>
-                  <li>Use <strong className="text-[var(--on-surface)]">Change phone number</strong> only if your organisation has another active contact number for you.</li>
+                  <li>Use <strong className="font-semibold text-ink">Change phone number</strong> only if your organisation has another active contact number for you.</li>
                 </ul>
                 <p className="mt-3">Email is the only available delivery method right now. SMS and WhatsApp codes are not available.</p>
               </section>
 
               <section aria-labelledby="payer-portal-use">
-                <h2 id="payer-portal-use" className="text-base font-semibold text-[var(--on-surface)]">Using the portal</h2>
-                <ul className="mt-2 list-disc space-y-2 pl-5">
+                <h2 id="payer-portal-use" className="text-base font-semibold text-ink">Using the portal</h2>
+                <ul className="mt-2 flex list-disc flex-col gap-2 pl-5">
                   <li>Choose the organisation you want to view. The selection list shows organisation names; beneficiary and financial information appears after you select one.</li>
                   <li>Review the beneficiaries, balances and obligations you are authorised to access. What you can see depends on the contact access set by the organisation.</li>
                   <li>Some contacts have access to balances and obligations only, so payment history and receipt details may not be available to everyone.</li>
-                  <li>Use <strong className="text-[var(--on-surface)]">Switch organisation</strong> to move between organisations without signing in again.</li>
+                  <li>Use <strong className="font-semibold text-ink">Switch organisation</strong> to move between organisations without signing in again.</li>
                 </ul>
               </section>
 
-              <p className="rounded-xl bg-[var(--surface-container)] p-3 text-xs leading-5">Never share your verification code. If you still cannot sign in or think your access is incorrect, contact the organisation that manages the beneficiary record.</p>
-              <button
-                type="button"
-                onClick={() => setShowAuthHelp(false)}
-                className="w-full rounded-xl bg-[var(--primary)] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[var(--primary-container)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
-              >
+              <Notice tone="neutral">Never share your verification code. If you still cannot sign in or think your access is incorrect, contact the organisation that manages the beneficiary record.</Notice>
+              <Button type="button" onClick={() => setShowAuthHelp(false)} className="w-full">
                 Back to sign in
-              </button>
+              </Button>
             </div>
           ) : view.kind === 'auth_phone' ? (
-            <form onSubmit={handleContinueToOtpChannels} className="space-y-4">
-              <label className="block text-sm font-semibold text-[var(--on-surface)]">
+            <form onSubmit={handleContinueToOtpChannels} className="flex flex-col gap-4">
+              <label className="flex flex-col gap-2 text-sm font-semibold text-ink">
                 Phone number
                 <Input
                   type="tel"
@@ -743,26 +763,26 @@ export function PortalApp() {
                   value={phoneInput}
                   onChange={(e) => setPhoneInput(e.target.value)}
                   placeholder="+233 24 000 0000"
-                  className="mt-1.5"
+                  className="tabular-nums"
                 />
               </label>
-              <Button type="submit" disabled={authBusy} className="w-full">
+              <Button type="submit" size="lg" disabled={authBusy} className="w-full">
                 {authBusy ? 'Loading methods…' : 'Continue'}
               </Button>
             </form>
           ) : view.kind === 'auth_channel' ? (
-            <div className="space-y-3">
-              {deliveryChannels.includes('email') && <Button type="button" disabled={authBusy} onClick={() => void handleRequestOtp('email', view.phoneE164)} className="w-full">{authBusy ? 'Sending code…' : 'Email me a verification code'}</Button>}
-              {deliveryChannels.includes('local') && <Button type="button" variant="secondary" disabled={authBusy} onClick={() => void handleRequestOtp('local', view.phoneE164)} className="w-full border-amber-300 bg-amber-50 text-amber-950">{authBusy ? 'Preparing code…' : 'Use local development code'}</Button>}
-              {!deliveryChannels.length && <p role="status" className="rounded-xl bg-[var(--surface-container)] p-3 text-sm text-[var(--on-surface-variant)]">No verification method is configured for this portal right now. Please try again later.</p>}
-              <p className="rounded-xl bg-[var(--surface-container)] p-3 text-xs leading-5 text-[var(--on-surface-variant)]">SMS and WhatsApp verification are not available yet.</p>
-              <Button type="button" variant="secondary" onClick={() => { setAuthError(''); setView({ kind: 'auth_phone' }); }} className="w-full">Change phone number</Button>
+            <div className="flex flex-col gap-3">
+              {deliveryChannels.includes('email') && <Button type="button" size="lg" disabled={authBusy} onClick={() => void handleRequestOtp('email', view.phoneE164)} className="w-full">{authBusy ? 'Sending code…' : 'Email me a verification code'}</Button>}
+              {deliveryChannels.includes('local') && <Button type="button" size="lg" variant="secondary" disabled={authBusy} onClick={() => void handleRequestOtp('local', view.phoneE164)} className="w-full border-brand-line bg-brand-soft text-brand-strong">{authBusy ? 'Preparing code…' : 'Use local development code'}</Button>}
+              {!deliveryChannels.length && <Notice tone="neutral" role="status">No verification method is configured for this portal right now. Please try again later.</Notice>}
+              <Notice tone="neutral">SMS and WhatsApp verification are not available yet.</Notice>
+              <Button type="button" variant="secondary" size="lg" onClick={() => { setAuthError(''); setView({ kind: 'auth_phone' }); }} className="w-full">Change phone number</Button>
             </div>
           ) : (
-            <form onSubmit={handleVerifyOtp} className="space-y-4">
-              {localOtp && <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">Local development code: <strong className="font-mono tracking-widest">{localOtp}</strong>. This code is shown only from the protected local outbox.</p>}
-              {!localOtp && <p className="rounded-xl bg-[var(--surface-container)] p-3 text-sm text-[var(--on-surface-variant)]">Check the email address your organisation has on file, including its spam folder. If no message arrives, go back and contact the organisation.</p>}
-              <label className="block text-sm font-semibold text-[var(--on-surface)]">
+            <form onSubmit={handleVerifyOtp} className="flex flex-col gap-4">
+              {localOtp && <Notice tone="warning" role="status">Local development code: <strong className="font-mono tracking-widest">{localOtp}</strong>. This code is shown only from the protected local outbox.</Notice>}
+              {!localOtp && <Notice tone="neutral">Check the email address your organisation has on file, including its spam folder. If no message arrives, go back and contact the organisation.</Notice>}
+              <label className="flex flex-col gap-2 text-sm font-semibold text-ink">
                 6-digit code
                 <Input
                   type="text"
@@ -772,11 +792,12 @@ export function PortalApp() {
                   value={otpInput}
                   onChange={(e) => setOtpInput(e.target.value)}
                   placeholder="123456"
-                  className="mt-1.5 text-center text-lg font-bold tracking-widest"
+                  className="text-center text-lg font-semibold tracking-[0.3em] tabular-nums"
                 />
               </label>
               <Button
                 type="submit"
+                size="lg"
                 disabled={authBusy}
                 className="w-full"
               >
@@ -792,15 +813,16 @@ export function PortalApp() {
               </Button>
             </form>
           )}
+          </div>
         </div>
       </main>
     );
   }
 
   const sidebarView = view.kind === 'overview' ? 'overview'
-    : view.kind === 'directory' || view.kind === 'beneficiary' ? 'beneficiaries'
-    : view.kind === 'transactions' || view.kind === 'transaction_detail' ? 'transactions'
-    : view.kind === 'credit_history' || view.kind === 'advance_credit_overview' ? 'credit'
+    : view.kind === 'directory' || view.kind === 'beneficiary' || view.kind === 'obligation' || view.kind === 'payment_review' ? 'beneficiaries'
+    : view.kind === 'transactions' || view.kind === 'transaction_detail' || view.kind === 'payment_status' ? 'transactions'
+    : view.kind === 'credit_history' || view.kind === 'advance_credit_overview' || view.kind === 'advance_credits' || view.kind === 'advance_funds' || view.kind === 'advance_funding_review' ? 'credit'
     : view.kind === 'access' ? 'access'
     : 'overview';
 
@@ -814,9 +836,9 @@ export function PortalApp() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--surface-container-lowest)]">
+    <div className="min-h-screen bg-canvas">
       <Sidebar activeView={sidebarView} onNavigate={handleSidebarNavigate} organisationName={activeOrganisation?.name} showPayments={canViewPrimaryFinancialData} />
-      <div className="md:pl-60">
+      <div className="md:pl-64">
         <TopNavBar
           person={{ phoneE164: person.phoneE164 }}
           activeOrganisation={activeOrganisation ?? undefined}
@@ -833,23 +855,23 @@ export function PortalApp() {
         />
         {mobileDrawerOpen && (
           <div className="fixed inset-0 z-50 md:hidden">
-            <div className="absolute inset-0 bg-black/30" onClick={() => setMobileDrawerOpen(false)} />
-            <div className="absolute inset-y-0 left-0 w-64 bg-[var(--surface-container-lowest)] shadow-xl">
-              <div className="flex h-16 items-center justify-between px-6 border-b border-[var(--outline-variant)]">
-                <span className="text-lg font-bold text-[var(--primary)]">Aseda Fees</span>
-                <button type="button" onClick={() => setMobileDrawerOpen(false)} className="rounded-lg p-1.5 text-[var(--on-surface-variant)] hover:bg-[var(--surface-container)]" aria-label="Close menu">
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+            <div className="absolute inset-0 bg-ink/40" onClick={() => setMobileDrawerOpen(false)} />
+            <div className="absolute inset-y-0 left-0 flex w-64 flex-col bg-surface shadow-raised">
+              <div className="flex h-16 items-center justify-between border-b border-line px-5">
+                <BrandLogo className="h-8 w-auto" />
+                <button type="button" onClick={() => setMobileDrawerOpen(false)} className="grid h-9 w-9 place-items-center rounded-control text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink" aria-label="Close menu">
+                  <X className="h-5 w-5" aria-hidden="true" />
                 </button>
               </div>
-              <nav className="px-3 py-4 space-y-1">
+              <nav aria-label="Portal sections" className="flex flex-col gap-1 px-3 py-4">
                 {[
                   { id: 'overview', label: 'Overview' },
                   { id: 'beneficiaries', label: 'Beneficiaries' },
                   ...(canViewPrimaryFinancialData ? [{ id: 'transactions', label: 'Payments' }] : []),
                   { id: 'credit', label: 'Advance Credit' },
-                  ...(canViewPrimaryFinancialData ? [{ id: 'access', label: 'Account' }] : []),
+                  { id: 'access', label: 'Account' },
                 ].map((item) => (
-                  <button key={item.id} type="button" onClick={() => { handleSidebarNavigate(item.id); setMobileDrawerOpen(false); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-[var(--on-surface-variant)] hover:bg-[var(--surface-container)] hover:text-[var(--on-surface)] transition">
+                  <button key={item.id} type="button" onClick={() => { handleSidebarNavigate(item.id); setMobileDrawerOpen(false); }} className="flex w-full items-center gap-3 rounded-control px-3.5 py-2.5 text-sm font-semibold text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink">
                     {item.label}
                   </button>
                 ))}
@@ -857,30 +879,27 @@ export function PortalApp() {
             </div>
           </div>
         )}
-        <main className="mx-auto max-w-5xl box-border px-4 py-6 sm:px-6">
+        <main className="mx-auto w-full max-w-5xl px-4 pb-28 pt-6 sm:px-6 sm:pt-8 md:pb-14">
         {error && (
-          <div role="alert" className="mb-4 flex items-center gap-2 rounded-xl bg-[var(--error-container)] p-4 text-sm text-[var(--error)]">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{error}</span>
-          </div>
+          <Notice tone="danger" role="alert" className="mb-5">{error}</Notice>
         )}
 
         {loading && (
-          <div className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-8 text-center text-sm text-[var(--on-surface-variant)]">
+          <Card className="p-8 text-center text-sm text-ink-2">
             Loading authorised records…
-          </div>
+          </Card>
         )}
 
         {!loading && view.kind === 'organisation_select' && (
-          <section className="mx-auto max-w-2xl space-y-4">
+          <section className="mx-auto flex max-w-xl flex-col gap-4">
             <Card className="p-6 sm:p-8">
-              <h1 className="text-xl font-bold text-[var(--on-surface)]">Choose your organisation</h1>
-              <p className="mt-2 text-sm leading-6 text-[var(--on-surface-variant)]">
+              <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">Choose your organisation</h1>
+              <p className="mt-2 text-sm leading-6 text-ink-2">
                 Select an organisation to view the beneficiaries and records you are authorised to access there.
               </p>
               {organisations.length === 0 ? (
-                <div className="mt-5 space-y-3">
-                  <p className="text-sm text-[var(--on-surface-variant)]">No organisations currently have active beneficiary access for this account. Ask the organisation to review your portal access.</p>
+                <div className="mt-5 flex flex-col items-start gap-3">
+                  <p className="text-sm leading-6 text-ink-2">No organisations currently have active beneficiary access for this account. Ask the organisation to review your portal access.</p>
                   <Button type="button" variant="secondary" onClick={() => void refreshOrganisations()}>Refresh organisations</Button>
                 </div>
               ) : (
@@ -891,13 +910,16 @@ export function PortalApp() {
                         type="button"
                         disabled={selectionBusy}
                         onClick={() => void handleSelectOrganisation(item)}
-                        className="w-full rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-low)] p-4 text-left text-sm font-semibold text-[var(--on-surface)] transition hover:border-[var(--primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)] disabled:opacity-60"
-                      >{item.name}</button>
+                        className="flex min-h-14 w-full items-center justify-between gap-3 rounded-control border border-line-2 bg-surface px-4 py-3 text-left text-sm font-semibold text-ink transition-colors duration-150 hover:border-brand-line hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-55"
+                      >
+                        <span className="min-w-0 truncate">{item.name}</span>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
+                      </button>
                     </li>
                   ))}
                 </ul>
               )}
-              {selectionBusy && <p role="status" className="mt-4 text-sm text-[var(--on-surface-variant)]">Opening organisation…</p>}
+              {selectionBusy && <p role="status" className="mt-4 text-sm text-ink-2">Opening organisation…</p>}
             </Card>
           </section>
         )}
@@ -988,23 +1010,58 @@ export function PortalApp() {
         )}
 
         {!loading && view.kind === 'payment_status' && (
-          <section className="space-y-4">
-            <button type="button" onClick={() => setView({ kind: 'transactions' })} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)]"><ArrowLeft className="h-3.5 w-3.5" /> Back to payments</button>
-            <div className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-5 space-y-3">
-              <h1 className="text-xl font-bold text-[var(--on-surface)]">Payment status</h1>
+          <div className="flex flex-col gap-5">
+            <button
+              type="button"
+              onClick={() => setView({ kind: 'transactions' })}
+              className="inline-flex w-fit items-center gap-1.5 rounded-control px-1 py-1 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:text-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to payments
+            </button>
+            <Card className="flex flex-col gap-4 p-5 sm:p-6">
+              <div>
+                <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Payment status</h1>
+                {paymentStatus && (
+                  <p className="mt-1.5 text-sm text-ink-2">
+                    Reference <span className="font-mono text-ink">{paymentStatus.providerReference}</span>
+                  </p>
+                )}
+              </div>
               {paymentStatus ? <>
-                <p className="text-sm text-[var(--on-surface-variant)]">Reference <span className="font-mono">{paymentStatus.providerReference}</span></p>
-                <p className="text-2xl font-bold tabular-nums">{formatMinorUnits(paymentStatus.amountMinor, paymentStatus.currency)}</p>
-                {paymentStatus.status === 'confirmed' && <div role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900"><p className="font-bold">Payment confirmed</p>{paymentStatus.receipt?.receiptNumber && <p className="mt-1">Receipt {paymentStatus.receipt.receiptNumber} is ready.</p>}{paymentStatus.allocationStatus && paymentStatus.allocationStatus !== 'completed' && <p className="mt-1 text-xs">Allocation status: {paymentStatus.allocationStatus}. {paymentStatus.allocationStatus === 'pending' ? 'Your organisation records will update shortly.' : 'Allocation requires reconciliation — do not pay again.'}</p>}</div>}
-                {paymentStatus.status === 'failed' && <div role="status" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-900"><p className="font-bold">Payment was not completed</p><p className="mt-1">No payment was recorded. You can try again from the obligation.</p></div>}
-                {paymentStatus.status === 'expired' && <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-bold">Payment request expired</p><p className="mt-1">This payment session expired before confirmation. Start a new payment from the obligation if you still wish to pay.</p></div>}
-                {paymentStatus.status === 'cancelled' && <div role="status" className="rounded-xl bg-slate-100 p-4 text-sm text-slate-900"><p className="font-bold">Payment cancelled</p><p className="mt-1">No payment was recorded. You can start a new payment from the obligation.</p></div>}
+                <p className="text-3xl font-semibold tracking-tight tabular-nums text-ink sm:text-4xl">{formatMinorUnits(paymentStatus.amountMinor, paymentStatus.currency)}</p>
+                {paymentStatus.status === 'confirmed' && (
+                  <Notice tone="success" role="status" title="Payment confirmed">
+                    {paymentStatus.receipt?.receiptNumber && <p>Receipt {paymentStatus.receipt.receiptNumber} is ready.</p>}
+                    {paymentStatus.allocationStatus && paymentStatus.allocationStatus !== 'completed' && (
+                      <p className="mt-1 text-xs">Allocation status: {paymentStatus.allocationStatus}. {paymentStatus.allocationStatus === 'pending' ? 'Your organisation records will update shortly.' : 'Allocation requires reconciliation — do not pay again.'}</p>
+                    )}
+                  </Notice>
+                )}
+                {paymentStatus.status === 'failed' && (
+                  <Notice tone="danger" role="status" title="Payment was not completed">
+                    No payment was recorded. You can try again from the obligation.
+                  </Notice>
+                )}
+                {paymentStatus.status === 'expired' && (
+                  <Notice tone="warning" role="status" title="Payment request expired">
+                    This payment session expired before confirmation. Start a new payment from the obligation if you still wish to pay.
+                  </Notice>
+                )}
+                {paymentStatus.status === 'cancelled' && (
+                  <Notice tone="neutral" role="status" title="Payment cancelled">
+                    No payment was recorded. You can start a new payment from the obligation.
+                  </Notice>
+                )}
                 {paymentStatus.status === 'unresolved' && <PaymentResolveCard status={paymentStatus.status} action={resolveAction} reason={resolveReason} error={resolveError} result={resolveResult} resolving={resolvingAttempt} onActionChange={(value) => void setResolveAction(value as 'mark_failed' | 'retry')} onReasonChange={setResolveReason} onResolve={() => void resolvePaymentAttempt()} />}
-                {paymentStatus.status === 'pending' || paymentStatus.status === 'unresolved' || paymentStatus.status === 'initiated' ? <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-bold">Payment confirmation is pending</p><p className="mt-1">Your organisation’s records update only after Paystack confirms the transaction. Refresh this page to check again.</p></div> : null}
+                {paymentStatus.status === 'pending' || paymentStatus.status === 'unresolved' || paymentStatus.status === 'initiated' ? (
+                  <Notice tone="warning" role="status" title="Payment confirmation is pending">
+                    Your organisation’s records update only after Paystack confirms the transaction. Refresh this page to check again.
+                  </Notice>
+                ) : null}
                 {(paymentStatus.status === 'pending' || paymentStatus.status === 'unresolved' || paymentStatus.status === 'initiated') && (
-                  <details className="mt-4 rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-low)] p-4 text-sm">
-                    <summary className="cursor-pointer font-semibold text-[var(--on-surface)]">Help with this payment</summary>
-                    <div className="mt-2 space-y-2 text-[var(--on-surface-variant)]">
+                  <details className="rounded-control border border-line bg-surface-2 p-4 text-sm">
+                    <summary className="cursor-pointer font-semibold text-ink">Help with this payment</summary>
+                    <div className="mt-3 flex flex-col gap-2 leading-6 text-ink-2">
                       <p>This amount is the gross payment. It may include a platform fee; the organisation’s obligation is reduced by the principal portion.</p>
                       <p>Pending or unresolved means we are still waiting for a definitive provider outcome. Do not begin another payment for this obligation yet.</p>
                       <p>Refresh this page shortly. If it stays unresolved, contact the organisation that issued the obligation and include this reference and the time you tried.</p>
@@ -1012,11 +1069,19 @@ export function PortalApp() {
                     </div>
                   </details>
                 )}
-                {paymentStatus.receipt && <button type="button" onClick={() => { setTransactionDetail(paymentStatus.receipt); setView({ kind: 'transaction_detail', paymentId: paymentStatus.receipt!.id }); }} className="rounded-xl border border-[var(--outline-variant)] px-4 py-2.5 text-sm font-semibold text-[var(--primary)]">View receipt</button>}
-              </> : <p className="text-sm text-[var(--on-surface-variant)]">Loading payment status…</p>}
-              <button type="button" disabled={loading} onClick={() => void refreshPaymentStatus(view.providerReference)} className="rounded-xl bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{loading ? 'Refreshing…' : 'Refresh status'}</button>
-            </div>
-          </section>
+                <div className="flex flex-wrap items-center gap-3">
+                  {paymentStatus.receipt && (
+                    <Button type="button" variant="secondary" onClick={() => { setTransactionDetail(paymentStatus.receipt); setView({ kind: 'transaction_detail', paymentId: paymentStatus.receipt!.id }); }}>
+                      View receipt
+                    </Button>
+                  )}
+                  <Button type="button" disabled={loading} onClick={() => void refreshPaymentStatus(view.providerReference)}>
+                    {loading ? 'Refreshing…' : 'Refresh status'}
+                  </Button>
+                </div>
+              </> : <p className="text-sm text-ink-2">Loading payment status…</p>}
+            </Card>
+          </div>
         )}
 
         {!loading && view.kind === 'transactions' && (
@@ -1035,25 +1100,37 @@ export function PortalApp() {
         )}
 
         {!creditHistoryLoading && view.kind === 'credit_history' && (
-          <section className="space-y-4">
-            <button type="button" onClick={() => setView({ kind: 'beneficiary', beneficiaryId: view.beneficiaryId })} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)]"><ArrowLeft className="h-3.5 w-3.5" /> Back to beneficiary</button>
-            <h1 className="text-xl font-bold text-[var(--on-surface)]">Credit history</h1>
+          <div className="flex flex-col gap-5">
+            <button
+              type="button"
+              onClick={() => setView({ kind: 'beneficiary', beneficiaryId: view.beneficiaryId })}
+              className="inline-flex w-fit items-center gap-1.5 rounded-control px-1 py-1 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:text-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to beneficiary
+            </button>
+            <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Credit history</h1>
             {creditHistory.length === 0 ? (
-              <p className="text-sm text-[var(--on-surface-variant)]">No credit activity recorded.</p>
+              <Card className="p-8 text-center text-sm text-ink-2">No credit activity recorded.</Card>
             ) : (
-              <div className="grid gap-3">
-                {creditHistory.map((entry) => (
-                  <div key={entry.id} className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-4">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-semibold text-[var(--on-surface-variant)]">{entry.creditType === 'general' ? 'General' : 'Designated'} · {entry.creditCategory}</p>
-                      <p className="text-xs text-[var(--on-surface-variant)]">{new Date(entry.createdAt).toLocaleDateString()}</p>
-                    </div>
-                    <p className="mt-1 font-bold tabular-nums text-[var(--on-surface)]">{formatMinorUnits(entry.amountDeltaMinor, entry.currency)}</p>
-                  </div>
-                ))}
-              </div>
+              <Card className="overflow-hidden p-0">
+                <ul className="flex flex-col divide-y divide-line">
+                  {creditHistory.map((entry) => (
+                    <li key={entry.id} className="flex items-center justify-between gap-4 p-4 sm:p-5">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-ink">
+                          {entry.creditType === 'general' ? 'General' : 'Designated'}{entry.creditCategory ? ` · ${entry.creditCategory}` : ''}
+                        </p>
+                        <p className="mt-0.5 text-xs text-ink-2">{new Date(entry.createdAt).toLocaleDateString()}</p>
+                      </div>
+                      <p className={`shrink-0 text-base font-semibold tabular-nums ${BigInt(entry.amountDeltaMinor) > 0n ? 'text-ok' : 'text-ink'}`}>
+                        {formatMinorUnits(entry.amountDeltaMinor, entry.currency)}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
             )}
-          </section>
+          </div>
         )}
 
         {!advanceCreditLoading && view.kind === 'advance_credits' && advanceCreditBeneficiary && (
@@ -1129,50 +1206,45 @@ export function PortalApp() {
         )}
 
         {!loading && view.kind === 'access' && (
-          <section className="space-y-4">
-            <h1 className="text-xl font-bold text-[var(--on-surface)]">Account &amp; Access Management</h1>
+          <div className="flex flex-col gap-5">
+            <header>
+              <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Account &amp; Access Management</h1>
+              <p className="mt-1.5 text-sm text-ink-2 sm:text-base">The people and beneficiaries linked to your portal account.</p>
+            </header>
             {accessList.length === 0 ? (
-              <p className="text-sm text-[var(--on-surface-variant)]">No beneficiary access relationships recorded.</p>
+              <Card className="p-8 text-center text-sm text-ink-2">No beneficiary access relationships recorded.</Card>
             ) : (
-              <div className="grid gap-3">
-                {accessList.map((a) => (
-                  <div key={a.id} className="flex items-center justify-between rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-4">
-                    <div>
-                      <p className="font-bold text-[var(--on-surface)]">{a.beneficiary.firstName} {a.beneficiary.lastName}</p>
-                      <p className="text-xs text-[var(--on-surface-variant)]">{a.organisation.name} · Role: {a.accessRole}</p>
-                    </div>
-                    <span className="rounded-full bg-[var(--surface-container)] px-2.5 py-0.5 text-xs font-semibold text-[var(--on-surface)]">
-                      {a.status}
-                    </span>
-                  </div>
-                ))}
-              </div>
+              <Card className="overflow-hidden p-0">
+                <ul className="flex flex-col divide-y divide-line">
+                  {accessList.map((a) => (
+                    <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+                      <div className="min-w-0">
+                        <p className="truncate text-base font-semibold text-ink">{a.beneficiary.firstName} {a.beneficiary.lastName}</p>
+                        <p className="mt-0.5 text-sm text-ink-2">{a.organisation.name} · Role: {a.accessRole}</p>
+                      </div>
+                      <Badge tone={a.status === 'active' ? 'settled' : a.status === 'pending' ? 'pending' : 'neutral'}>{a.status}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
             )}
-          </section>
+          </div>
         )}
       </main>
       </div>
 
-      {activeOrganisation && <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 flex justify-around border-t border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] py-2 md:hidden">
-        <MobileNavBtn icon={<Home className="h-4 w-4" />} label="Overview" active={view.kind === 'overview'} onClick={() => setView({ kind: 'overview' })} />
-        <MobileNavBtn icon={<Users className="h-4 w-4" />} label="Wards" active={view.kind === 'directory' || view.kind === 'beneficiary'} onClick={() => setView({ kind: 'directory' })} />
-        <MobileNavBtn icon={<CreditCard className="h-4 w-4" />} label="Advance Credit" active={view.kind === 'advance_credit_overview' || view.kind === 'advance_credits'} onClick={() => setView({ kind: 'advance_credit_overview' })} />
-        {canViewPrimaryFinancialData && <MobileNavBtn icon={<Receipt className="h-4 w-4" />} label="Payments" active={view.kind === 'transactions' || view.kind === 'transaction_detail'} onClick={() => setView({ kind: 'transactions' })} />}
-        {canViewPrimaryFinancialData && <MobileNavBtn icon={<FileText className="h-4 w-4" />} label="Access" active={view.kind === 'access'} onClick={() => setView({ kind: 'access' })} />}
-      </nav>}
+      {activeOrganisation && (
+        <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+          <div className="mx-auto flex max-w-lg items-stretch justify-around px-2">
+            <MobileNavBtn icon={<Home className="h-[18px] w-[18px]" />} label="Overview" active={view.kind === 'overview'} onClick={() => setView({ kind: 'overview' })} />
+            <MobileNavBtn icon={<Users className="h-[18px] w-[18px]" />} label="Beneficiaries" active={view.kind === 'directory' || view.kind === 'beneficiary'} onClick={() => setView({ kind: 'directory' })} />
+            {canViewPrimaryFinancialData && <MobileNavBtn icon={<Receipt className="h-[18px] w-[18px]" />} label="Payments" active={view.kind === 'transactions' || view.kind === 'transaction_detail'} onClick={() => setView({ kind: 'transactions' })} />}
+            <MobileNavBtn icon={<CreditCard className="h-[18px] w-[18px]" />} label="Credit" active={view.kind === 'advance_credit_overview' || view.kind === 'advance_credits'} onClick={() => setView({ kind: 'advance_credit_overview' })} />
+            <MobileNavBtn icon={<ShieldCheck className="h-[18px] w-[18px]" />} label="Account" active={view.kind === 'access'} onClick={() => setView({ kind: 'access' })} />
+          </div>
+        </nav>
+      )}
     </div>
-  );
-}
-
-function NavBtn({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${active ? 'bg-[var(--primary)] text-white' : 'text-[var(--on-surface-variant)] hover:bg-[var(--surface-container-low)]'}`}
-    >
-      {label}
-    </button>
   );
 }
 
@@ -1180,11 +1252,14 @@ function MobileNavBtn({ icon, label, active, onClick }: { icon: React.ReactNode;
   return (
     <button
       type="button"
+      aria-current={active ? 'page' : undefined}
       onClick={onClick}
-      className={`flex flex-col items-center gap-0.5 px-3 py-1 text-[11px] font-semibold ${active ? 'text-[var(--primary)]' : 'text-[var(--on-surface-variant)]'}`}
+      className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-control px-1 text-[11px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+        active ? 'text-brand-strong' : 'text-ink-3 hover:text-ink'
+      }`}
     >
-      {icon}
-      <span>{label}</span>
+      <span aria-hidden="true">{icon}</span>
+      <span className="max-w-full truncate">{label}</span>
     </button>
   );
 }

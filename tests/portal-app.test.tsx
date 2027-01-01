@@ -212,7 +212,7 @@ describe('PortalApp', () => {
         canViewPrimaryFinancialData
       />,
     );
-    expect(screen.getByText(/Due 2026-12-01 · Outstanding/)).toBeInTheDocument();
+    expect(screen.getByText(/Due 1 Dec 2026 · Outstanding/)).toBeInTheDocument();
     expect(screen.queryByText(/Partially Paid/)).not.toBeInTheDocument();
   });
 
@@ -504,7 +504,7 @@ describe('beneficiary directory status badge', () => {
     expect(screen.getByText('GH₵170.00')).toBeInTheDocument();
     expect(screen.getByText('Ama Mensah')).toBeInTheDocument();
     expect(screen.getByText('Kofi Mensah')).toBeInTheDocument();
-    expect(screen.getByText('Overdue')).toBeInTheDocument();
+    expect(await screen.findByText('Overdue')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Kofi Mensah'));
     await screen.findByText('Boarding Fee');
   });
@@ -554,7 +554,7 @@ describe('beneficiary directory status badge', () => {
 
     render(<PortalApp />);
     fireEvent.click(await screen.findByRole('button', { name: 'North School' }));
-    await screen.findByRole('heading', { name: 'Good morning' });
+    await screen.findByRole('heading', { name: 'Welcome back' });
     fireEvent.click(screen.getAllByRole('button', { name: 'Beneficiaries' })[0]);
     await screen.findByRole('heading', { name: 'Beneficiaries' });
     expect(screen.getByText('Ama Mensah')).toBeInTheDocument();
