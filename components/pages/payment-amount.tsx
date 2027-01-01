@@ -78,6 +78,12 @@ export function PaymentAmountPage({
 
   const money = (amountMinor: string) => formatAmounts([{ currency: obligation.currency, amountMinor }]);
   const beneficiaryName = `${obligation.beneficiary.firstName} ${obligation.beneficiary.lastName}`;
+  const reservedMinor =
+    obligation.reservedMinor !== undefined && BigInt(obligation.reservedMinor) > 0n ? obligation.reservedMinor : null;
+  const creditAllocatedMinor =
+    obligation.creditAllocatedMinor !== undefined && BigInt(obligation.creditAllocatedMinor) > 0n
+      ? obligation.creditAllocatedMinor
+      : null;
 
   const { options, hiddenDesignatedNames } = useMemo(() => {
     const relevant = (creditBalances ?? []).filter((balance) => balance.currency === obligation.currency);
@@ -182,6 +188,14 @@ export function PaymentAmountPage({
               </dd>
             </div>
           </dl>
+
+          {(reservedMinor !== null || creditAllocatedMinor !== null) && (
+            <p className="mt-3 text-xs leading-5 text-ink-2">
+              {reservedMinor !== null && `Includes ${money(reservedMinor)} held by active reservations. `}
+              {creditAllocatedMinor !== null && `${money(creditAllocatedMinor)} of advance credit has already been applied to this fee. `}
+              Your outstanding balance already accounts for these.
+            </p>
+          )}
 
           <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-5 border-t border-line pt-6" noValidate>
             <div className="flex flex-col gap-2">
@@ -303,6 +317,18 @@ export function PaymentAmountPage({
               <dt className="text-sm text-ink-2">Outstanding now</dt>
               <dd className="text-sm font-semibold tabular-nums text-ink">{money(obligation.outstandingMinor)}</dd>
             </div>
+            {creditAllocatedMinor !== null && (
+              <div className="flex items-baseline justify-between gap-4 py-3">
+                <dt className="text-sm text-ink-2">Advance credit already applied</dt>
+                <dd className="text-sm font-semibold tabular-nums text-ok">{money(creditAllocatedMinor)}</dd>
+              </div>
+            )}
+            {reservedMinor !== null && (
+              <div className="flex items-baseline justify-between gap-4 py-3">
+                <dt className="text-sm text-ink-2">Held by active reservations</dt>
+                <dd className="text-sm font-semibold tabular-nums text-ink">{money(reservedMinor)}</dd>
+              </div>
+            )}
             <div className="flex items-baseline justify-between gap-4 py-3">
               <dt className="text-sm text-ink-2">Amount towards this fee</dt>
               <dd className="text-sm font-semibold tabular-nums text-ink">{principalMinor ? money(principalMinor) : '—'}</dd>

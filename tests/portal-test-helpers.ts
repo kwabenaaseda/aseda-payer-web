@@ -7,6 +7,8 @@ import type {
   PortalObligation,
   PortalObligationDetail,
   PortalOverview,
+  PortalProduct,
+  PortalPurchaseOrder,
   PortalTransaction,
 } from '@/lib/portal-api';
 
@@ -152,6 +154,88 @@ export function makeCreditHistoryEntry(overrides: Partial<PortalCreditHistoryEnt
 type Ctx = { url: URL; method: string; body: any; init?: RequestInit };
 type ExtraRoute = { path: string; method?: string; handle: (ctx: Ctx) => Response | Promise<Response> };
 
+export function makeProduct(overrides: Partial<PortalProduct> = {}): PortalProduct {
+  return {
+    id: 50,
+    name: 'School uniform',
+    description: 'Term uniform set',
+    currency: 'GHS',
+    priceMinor: '12000',
+    ...overrides,
+  };
+}
+
+export function makePurchaseOrder(overrides: Partial<PortalPurchaseOrder> = {}): PortalPurchaseOrder {
+  return {
+    id: 300,
+    status: 'pending',
+    currency: 'GHS',
+    beneficiaryName: 'Ama Mensah',
+    items: [
+      { productId: 50, name: 'School uniform', quantity: 1, unitAmountMinor: '12000', lineTotalMinor: '12000' },
+    ],
+    totals: {
+      itemsMinor: '12000',
+      creditAppliedMinor: null,
+      totalMinor: '12000',
+      platformFeeMinor: '240',
+      paymentAmountMinor: '12240',
+    },
+    paymentRequest: {
+      id: 70,
+      status: 'pending',
+      method: null,
+      amountMinor: '12240',
+      currency: 'GHS',
+      providerReference: 'ASEDA-PURCHASE-0001',
+      checkoutUrl: 'https://checkout.paystack.com/purchase-abc',
+    },
+    payment: null,
+    receipt: null,
+    creditApplications: [],
+    providerReference: 'ASEDA-PURCHASE-0001',
+    checkoutUrl: 'https://checkout.paystack.com/purchase-abc',
+    createdAt: '2026-12-20T10:00:00.000Z',
+    paidAt: null,
+    alreadyReconciled: false,
+    ...overrides,
+  };
+}
+
+export function makeCreditOnlyPurchaseOrder(overrides: Partial<PortalPurchaseOrder> = {}): PortalPurchaseOrder {
+  const base = makePurchaseOrder();
+  return {
+    ...base,
+    status: 'paid',
+    paymentRequest: null,
+    payment: null,
+    receipt: {
+      id: 80,
+      paymentId: null,
+      receiptNumber: 'RCP-PUR-0300',
+      method: 'credit',
+      amountMinor: '12000',
+      creditAppliedMinor: '12000',
+      currency: 'GHS',
+      issuedAt: '2026-12-20T10:05:00.000Z',
+    },
+    totals: {
+      itemsMinor: '12000',
+      creditAppliedMinor: '12000',
+      totalMinor: '12000',
+      platformFeeMinor: null,
+      paymentAmountMinor: null,
+    },
+    creditApplications: [
+      { id: 900, amountMinor: '12000', reason: 'purchase_credit_applied', createdAt: '2026-12-20T10:05:00.000Z' },
+    ],
+    providerReference: null,
+    checkoutUrl: null,
+    paidAt: '2026-12-20T10:05:00.000Z',
+    ...overrides,
+  };
+}
+
 export type MockOptions = {
   signedIn?: boolean;
   activeOrganisationId?: number | null;
@@ -164,6 +248,8 @@ export type MockOptions = {
   creditHistory?: (params: URLSearchParams) => Response | Promise<Response>;
   feeDefinitions?: PortalFeeDefinition[];
   transactions?: (params: URLSearchParams) => Response | Promise<Response>;
+  products?: (params: URLSearchParams) => Response | Promise<Response>;
+  purchases?: (params: URLSearchParams) => Response | Promise<Response>;
   access?: unknown[];
   channels?: string[];
   extra?: ExtraRoute[];
@@ -244,6 +330,14 @@ export function installPortalMock(options: MockOptions = {}) {
     if (url.pathname === '/api/v1/portal/transactions') {
       if (options.transactions) return options.transactions(url.searchParams);
       return jsonBody({ items: [], total: 0 });
+    }
+    if (url.pathname === '/api/v1/portal/products') {
+      if (options.products) return options.products(url.searchParams);
+      return jsonBody({ items: [], nextCursor: null });
+    }
+    if (url.pathname === '/api/v1/portal/purchases' && method === 'GET') {
+      if (options.purchases) return options.purchases(url.searchParams);
+      return jsonBody({ items: [], nextCursor: null });
     }
     if (url.pathname === '/api/v1/portal/access') return jsonBody(options.access ?? []);
     if (url.pathname === '/api/v1/portal/auth/channels') return jsonBody({ channels: options.channels ?? ['email'] });

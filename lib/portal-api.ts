@@ -1,3 +1,26 @@
+import {
+  normalizeProduct,
+  normalizeProductPage,
+  normalizePurchaseOrder,
+  normalizePurchasePage,
+  normalizePurchaseResult,
+  type PortalProduct,
+  type PortalProductPage,
+  type PortalPurchaseOrder,
+  type PortalPurchasePage,
+  type PortalPurchaseRequest,
+  type PortalPurchaseResult,
+} from './portal-purchases';
+
+export type {
+  PortalProduct,
+  PortalProductPage,
+  PortalPurchaseOrder,
+  PortalPurchasePage,
+  PortalPurchaseRequest,
+  PortalPurchaseResult,
+};
+
 export class PortalApiError extends Error {
   constructor(
     public readonly status: number,
@@ -103,6 +126,11 @@ export type PortalObligationDetail = PortalObligation & {
   accessProfile: 'primary_financial' | 'secondary_balance_and_obligations';
   adjustments: Array<{ id: number; amountDeltaMinor: string; reason: string; createdAt: string }>;
   allocations: Array<{ id: number; paymentId: number; amountMinor: string; createdAt: string }>;
+  /** Credit already allocated to this fee. Included in outstandingMinor. */
+  creditAllocatedMinor?: string;
+  /** Amount held by active reservations. Included in outstandingMinor. */
+  reservedMinor?: string;
+  reservations?: Array<{ id?: number; amountMinor: string; status?: string | null; expiresAt?: string | null; createdAt?: string | null }>;
 };
 
 export type PortalTransaction = {
@@ -358,4 +386,44 @@ export function getPortalFeeDefinitions(beneficiaryId: number, token?: string) {
 
 export function listPortalAccess(token?: string) {
   return portalRequest<PortalAccessRelationship[]>('/api/v1/portal/access', {}, token);
+}
+
+function paginationQuery(params: { limit?: number; cursor?: string }): string {
+  const qs = new URLSearchParams();
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.cursor) qs.set('cursor', params.cursor);
+  const query = qs.toString();
+  return query ? `?${query}` : '';
+}
+
+export function listPortalProducts(params: { limit?: number; cursor?: string } = {}, token?: string) {
+  return portalRequest<unknown>(`/api/v1/portal/products${paginationQuery(params)}`, {}, token).then(normalizeProductPage);
+}
+
+export function getPortalProduct(productId: number, token?: string) {
+  return portalRequest<unknown>(`/api/v1/portal/products/${productId}`, {}, token).then((raw) => {
+    const product = normalizeProduct(raw);
+    if (!product) throw new Error('The product could not be read from the shop service.');
+    return product;
+  });
+}
+
+export function createPortalPurchase(input: PortalPurchaseRequest, token?: string) {
+  return portalRequest<unknown>('/api/v1/portal/purchases', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  }, token).then(normalizePurchaseResult);
+}
+
+export function listPortalPurchases(params: { limit?: number; cursor?: string } = {}, token?: string) {
+  return portalRequest<unknown>(`/api/v1/portal/purchases${paginationQuery(params)}`, {}, token).then(normalizePurchasePage);
+}
+
+export function getPortalPurchase(purchaseOrderId: number, token?: string) {
+  return portalRequest<unknown>(`/api/v1/portal/purchases/${purchaseOrderId}`, {}, token).then((raw) => {
+    const order = normalizePurchaseOrder(raw);
+    if (order.id === null) order.id = purchaseOrderId;
+    return order;
+  });
 }

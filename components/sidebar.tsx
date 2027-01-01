@@ -1,6 +1,6 @@
 'use client';
 
-import { Home, Users, Receipt, CreditCard, ShieldCheck, LogOut } from 'lucide-react';
+import { Home, Users, Receipt, CreditCard, ShieldCheck, LogOut, Package, ShoppingBag } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/brand-logo';
 
 type SidebarProps = {
@@ -8,14 +8,17 @@ type SidebarProps = {
   onNavigate: (view: string) => void;
   organisationName?: string;
   showPayments?: boolean;
+  showPurchasing?: boolean;
 };
 
-export function Sidebar({ activeView, onNavigate, organisationName, showPayments = true }: SidebarProps) {
+export function Sidebar({ activeView, onNavigate, organisationName, showPayments = true, showPurchasing = false }: SidebarProps) {
   const navItems = [
     { id: 'overview', label: 'Overview', icon: Home },
     { id: 'beneficiaries', label: 'Beneficiaries', icon: Users },
     ...(showPayments ? [{ id: 'transactions', label: 'Payments', icon: Receipt }] : []),
     { id: 'credit', label: 'Advance Credit', icon: CreditCard },
+    ...(showPurchasing ? [{ id: 'shop', label: 'Shop', icon: ShoppingBag }] : []),
+    ...(showPurchasing ? [{ id: 'purchases', label: 'Purchases', icon: Package }] : []),
     { id: 'access', label: 'Account', icon: ShieldCheck },
   ];
 

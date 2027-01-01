@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { CircleHelp, CreditCard, Home, Receipt, ShieldCheck, Users } from 'lucide-react';
+import { CircleHelp, CreditCard, Home, Receipt, ShieldCheck, ShoppingBag } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Notice } from '@/components/ui/notice';
 import { BrandLogo } from '@/components/ui/brand-logo';
-import { ErrorNotice, LoadingCard } from '@/components/ui/feedback';
+import { ErrorNotice, LoadingCard, PermissionNotice } from '@/components/ui/feedback';
 import { Sidebar } from '@/components/sidebar';
 import { TopNavBar } from '@/components/nav/top-navbar';
 import { OverviewPage } from '@/components/pages/overview';
@@ -25,6 +25,12 @@ import { AdvanceFundsPage } from '@/components/pages/advance-funds';
 import { AdvanceFundingReviewPage } from '@/components/pages/advance-funding-review';
 import { AdvanceFundingHandoffPage } from '@/components/pages/advance-funding-handoff';
 import { AccessPage } from '@/components/pages/access';
+import { ProductCataloguePage } from '@/components/pages/product-catalogue';
+import { ProductDetailPage } from '@/components/pages/product-detail';
+import { PurchaseCheckoutPage } from '@/components/pages/purchase-checkout';
+import { PurchaseHandoffPage } from '@/components/pages/purchase-handoff';
+import { PurchaseHistoryPage } from '@/components/pages/purchase-history';
+import { PurchaseDetailPage } from '@/components/pages/purchase-detail';
 import { formatDateTime } from '@/lib/format';
 import {
   parsePortalRoute,
@@ -34,6 +40,24 @@ import {
 } from '@/lib/portal-routes';
 import type { FundingDraft, PortalCreditSummary } from '@/lib/portal-types';
 import {
+  cartCurrency,
+  cartSubtotalMinor,
+  clearPendingPurchase,
+  isPurchasePaid,
+  isValidIdempotencyKey,
+  MAX_ITEM_QUANTITY,
+  purchaseSignature,
+  readPendingPurchase,
+  savePendingPurchase,
+  type CartLine,
+  type PortalPendingPurchase,
+  type PortalProduct,
+  type PortalPurchaseOrder,
+  type PortalPurchaseRequest,
+} from '@/lib/portal-purchases';
+import {
+  createPortalPurchase,
+  getLocalOtp,
   getOtpDeliveryChannels,
   getPortalBeneficiary,
   getPortalCreditBalances,
@@ -44,12 +68,15 @@ import {
   getPortalOrganisations,
   getPortalOverview,
   getPortalPaymentStatus,
+  getPortalProduct,
+  getPortalPurchase,
   getPortalReceipt,
   getPortalTransaction,
-  getLocalOtp,
   initiatePortalCheckout,
   initiatePortalCreditFunding,
   listPortalAccess,
+  listPortalProducts,
+  listPortalPurchases,
   listPortalTransactions,
   logoutPortal,
   PortalApiError,
@@ -74,6 +101,7 @@ import {
   type PortalTransaction,
   type PortalTransactionDetail,
 } from '@/lib/portal-api';
+import { formatAmount } from '@/lib/amounts';
 import { isPaymentInFlight } from '@/lib/status';
 
 type ReturnTarget = { label: string; view: PortalView };
@@ -105,6 +133,18 @@ type PortalView =
   | { kind: 'credit_fund'; beneficiaryId: number; back: ReturnTarget; initialDraft: FundingDraft | null }
   | { kind: 'credit_review'; beneficiaryId: number; draft: FundingDraft; idempotencyKey: string; back: ReturnTarget }
   | { kind: 'credit_handoff'; beneficiaryId: number; result: PortalCreditFundingResult }
+  | { kind: 'products' }
+  | { kind: 'product'; productId: number; back: ReturnTarget }
+  | { kind: 'purchase_checkout'; back: ReturnTarget }
+  | {
+      kind: 'purchase_handoff';
+      order: PortalPurchaseOrder;
+      request: PortalPurchaseRequest;
+      checkoutUrl: string | null;
+      providerReference: string | null;
+    }
+  | { kind: 'purchases' }
+  | { kind: 'purchase_detail'; purchaseOrderId: number; back: ReturnTarget; initialOrder?: PortalPurchaseOrder }
   | { kind: 'access' };
 
 type CreditAccountState = {
@@ -119,6 +159,8 @@ type CreditAccountState = {
 
 const TRANSACTIONS_PAGE_SIZE = 20;
 const CREDIT_HISTORY_PAGE_SIZE = 20;
+const PRODUCTS_PAGE_SIZE = 24;
+const PURCHASES_PAGE_SIZE = 20;
 const MAX_STATUS_CHECKS = 12;
 const STATUS_POLL_INTERVAL_MS = 4000;
 const PAYSTACK_ORIGIN = 'https://checkout.paystack.com';
@@ -137,11 +179,20 @@ function keyFor(store: Map<string, string>, signature: string): string {
   return key;
 }
 
-function errorInfo(err: unknown): { kind: 'auth' | 'org' | 'other'; message: string } {
+/** 404 codes that mean "this record is gone", not "your organisation access changed". */
+const RESOURCE_NOT_FOUND_CODES = ['PRODUCT_NOT_FOUND', 'PURCHASE_NOT_FOUND', 'PURCHASE_ORDER_NOT_FOUND'];
+
+function errorInfo(err: unknown): { kind: 'auth' | 'org' | 'permission' | 'other'; message: string } {
   if (err instanceof PortalApiError && err.status === 401) {
     return { kind: 'auth', message: err.message || 'Your session has ended. Sign in again to continue.' };
   }
-  if (err instanceof PortalApiError && (err.status === 404 || err.code === 'PORTAL_ORGANISATION_REQUIRED')) {
+  if (err instanceof PortalApiError && err.status === 403) {
+    return { kind: 'permission', message: err.message || 'Your access does not allow this action.' };
+  }
+  if (
+    err instanceof PortalApiError &&
+    ((err.status === 404 && !RESOURCE_NOT_FOUND_CODES.includes(err.code)) || err.code === 'PORTAL_ORGANISATION_REQUIRED')
+  ) {
     return { kind: 'org', message: 'Your access changed. Choose an organisation to continue.' };
   }
   if (err instanceof PortalApiError) return { kind: 'other', message: err.message };
@@ -150,6 +201,14 @@ function errorInfo(err: unknown): { kind: 'auth' | 'org' | 'other'; message: str
 
 function errorMessage(err: unknown): string {
   return errorInfo(err).message;
+}
+
+function purchaseDetailBack(): ReturnTarget {
+  return { label: 'Back to purchase history', view: { kind: 'purchases' } };
+}
+
+function shopBack(): ReturnTarget {
+  return { label: 'Back to shop', view: { kind: 'products' } };
 }
 
 function backToOverview(): ReturnTarget {
@@ -190,6 +249,18 @@ function viewToRoute(view: PortalView): PortalRoute | null {
       return { view: 'advance-credit-account', beneficiaryId: view.beneficiaryId };
     case 'credit_fund':
       return { view: 'advance-credit-fund', beneficiaryId: view.beneficiaryId };
+    case 'products':
+      return { view: 'products' };
+    case 'product':
+      return { view: 'product', productId: view.productId };
+    case 'purchase_checkout':
+      return { view: 'purchase-checkout' };
+    case 'purchase_handoff':
+      return view.order.id !== null ? { view: 'purchase', purchaseOrderId: view.order.id } : null;
+    case 'purchases':
+      return { view: 'purchases' };
+    case 'purchase_detail':
+      return { view: 'purchase', purchaseOrderId: view.purchaseOrderId };
     case 'access':
       return { view: 'access' };
     default:
@@ -240,6 +311,16 @@ function routeToView(route: PortalRoute): PortalView {
         back: { label: 'Back to advance credit', view: { kind: 'credit_overview' } },
         initialDraft: null,
       };
+    case 'products':
+      return { kind: 'products' };
+    case 'product':
+      return { kind: 'product', productId: route.productId, back: shopBack() };
+    case 'purchase-checkout':
+      return { kind: 'purchase_checkout', back: shopBack() };
+    case 'purchases':
+      return { kind: 'purchases' };
+    case 'purchase':
+      return { kind: 'purchase_detail', purchaseOrderId: route.purchaseOrderId, back: purchaseDetailBack() };
     case 'access':
       return { kind: 'access' };
   }
@@ -362,7 +443,50 @@ export function PortalApp() {
   const [accessError, setAccessError] = useState('');
   const [accessKey, setAccessKey] = useState(0);
 
+  // Shop, cart and purchases
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [products, setProducts] = useState<PortalProduct[]>([]);
+  const [productsNextCursor, setProductsNextCursor] = useState<string | null>(null);
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [productsLoaded, setProductsLoaded] = useState(false);
+  const [productsError, setProductsError] = useState('');
+  const [productsMoreLoading, setProductsMoreLoading] = useState(false);
+  const [productsMoreError, setProductsMoreError] = useState('');
+  const [productsKey, setProductsKey] = useState(0);
+  const [productDetail, setProductDetail] = useState<PortalProduct | null>(null);
+  const [productLoading, setProductLoading] = useState(false);
+  const [productError, setProductError] = useState('');
+  const [productKey, setProductKey] = useState(0);
+  const [checkoutBeneficiaryId, setCheckoutBeneficiaryId] = useState<number | null>(null);
+  const [checkoutCredit, setCheckoutCredit] = useState<{ beneficiaryId: number; balances: PortalCreditBalance[] } | null>(null);
+  const [checkoutCreditError, setCheckoutCreditError] = useState(false);
+  const [checkoutCreditKey, setCheckoutCreditKey] = useState(0);
+  const [purchaseBusy, setPurchaseBusy] = useState(false);
+  const [purchaseError, setPurchaseError] = useState('');
+  const [purchaseHandoffError, setPurchaseHandoffError] = useState('');
+  const purchaseKeysRef = useRef(new Map<string, string>());
+  const [pendingPurchase, setPendingPurchase] = useState<PortalPendingPurchase | null>(null);
+  const [purchases, setPurchases] = useState<PortalPurchaseOrder[]>([]);
+  const [purchasesNextCursor, setPurchasesNextCursor] = useState<string | null>(null);
+  const [purchasesLoading, setPurchasesLoading] = useState(false);
+  const [purchasesLoaded, setPurchasesLoaded] = useState(false);
+  const [purchasesError, setPurchasesError] = useState('');
+  const [purchasesMoreLoading, setPurchasesMoreLoading] = useState(false);
+  const [purchasesMoreError, setPurchasesMoreError] = useState('');
+  const [purchasesKey, setPurchasesKey] = useState(0);
+  const [purchaseDetail, setPurchaseDetail] = useState<PortalPurchaseOrder | null>(null);
+  const [purchaseDetailLoading, setPurchaseDetailLoading] = useState(false);
+  const [purchaseDetailError, setPurchaseDetailError] = useState('');
+  const [purchaseDetailKey, setPurchaseDetailKey] = useState(0);
+  const [purchaseRefreshing, setPurchaseRefreshing] = useState(false);
+  const [purchaseVerifying, setPurchaseVerifying] = useState(false);
+  const [purchaseActionError, setPurchaseActionError] = useState('');
+  const [purchaseActionNotice, setPurchaseActionNotice] = useState<string | null>(null);
+  const [purchaseTerminal, setPurchaseTerminal] = useState('');
+  const [callbackResolving, setCallbackResolving] = useState(false);
+
   const canViewPrimaryFinancialData = primaryAccess;
+  const hasPrimaryBeneficiary = (overview?.beneficiaries ?? []).some((beneficiary) => beneficiary.accessProfile === 'primary_financial');
 
   function clearOrgData() {
     setOverview(null);
@@ -400,8 +524,49 @@ export function PortalApp() {
     setFundingHandoffError('');
     setAccessList([]);
     setAccessError('');
+    setCart([]);
+    setProducts([]);
+    setProductsLoaded(false);
+    setProductsNextCursor(null);
+    setProductsError('');
+    setProductsMoreError('');
+    setProductDetail(null);
+    setProductError('');
+    setCheckoutBeneficiaryId(null);
+    setCheckoutCredit(null);
+    setCheckoutCreditError(false);
+    setPurchaseError('');
+    setPurchaseHandoffError('');
+    setPurchases([]);
+    setPurchasesLoaded(false);
+    setPurchasesNextCursor(null);
+    setPurchasesError('');
+    setPurchasesMoreError('');
+    setPurchaseDetail(null);
+    setPurchaseDetailError('');
+    setPurchaseActionError('');
+    setPurchaseActionNotice(null);
+    setPurchaseTerminal('');
+    setPendingPurchase(null);
+    clearPendingPurchase();
+    purchaseKeysRef.current.clear();
     checkoutKeysRef.current.clear();
     fundingKeysRef.current.clear();
+  }
+
+  /** Drops cached credit and balance figures so the next screen load fetches fresh ones. */
+  function invalidateCreditCaches() {
+    setOverviewKey((key) => key + 1);
+    setOverviewCredit(null);
+    setOverviewCreditError(false);
+    setBeneficiaryKey((key) => key + 1);
+    setObligationKey((key) => key + 1);
+    setPaymentCreditKey((key) => key + 1);
+    setCreditOverviewKey((key) => key + 1);
+    setCreditAccountKey((key) => key + 1);
+    setCheckoutCreditKey((key) => key + 1);
+    setCreditSummaries(null);
+    setCreditAccount(null);
   }
 
   function expireSession(message?: string) {
@@ -503,19 +668,60 @@ export function PortalApp() {
   }, []);
 
   useEffect(() => {
+    setPendingPurchase(readPendingPurchase());
+  }, []);
+
+  // A return from the payment provider is never treated as proof of payment. For a purchase it
+  // opens the saved order so the payer can verify it server-side; otherwise the payment status screen is used.
+  useEffect(() => {
     if (!callbackReference || !person || !activeOrganisation || booting || callbackHandledRef.current) return;
     callbackHandledRef.current = true;
-    setView({
-      kind: 'payment_status',
-      providerReference: callbackReference,
-      purpose: 'unknown',
-      back: backToOverview(),
-    });
-  }, [callbackReference, person, activeOrganisation, booting]);
+    const reference = callbackReference;
+    const saved = readPendingPurchase();
+    if (saved && saved.providerReference === reference) {
+      setPendingPurchase(saved);
+      setView({ kind: 'purchase_detail', purchaseOrderId: saved.purchaseOrderId, back: purchaseDetailBack() });
+      return;
+    }
+    let alive = true;
+    void (async () => {
+      setCallbackResolving(true);
+      try {
+        const recent = await listPortalPurchases({ limit: PURCHASES_PAGE_SIZE }, token);
+        if (!alive) return;
+        const match = recent.items.find((order) => order.providerReference === reference);
+        if (match && match.id !== null) {
+          setView({ kind: 'purchase_detail', purchaseOrderId: match.id, back: purchaseDetailBack() });
+          return;
+        }
+      } catch {
+        // If the purchase lookup fails, fall back to the general payment status screen.
+      } finally {
+        if (alive) setCallbackResolving(false);
+      }
+      if (!alive) return;
+      setView({
+        kind: 'payment_status',
+        providerReference: reference,
+        purpose: 'unknown',
+        back: backToOverview(),
+      });
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [callbackReference, person, activeOrganisation, booting, token]);
 
   // Overview and directory data: totals come straight from the overview endpoint,
   // while the fee list and credit summary are loaded per beneficiary with the session token.
-  const overviewNeeded = view.kind === 'overview' || view.kind === 'directory';
+  const overviewNeeded =
+    view.kind === 'overview' ||
+    view.kind === 'directory' ||
+    view.kind === 'products' ||
+    view.kind === 'product' ||
+    view.kind === 'purchase_checkout' ||
+    view.kind === 'purchases' ||
+    view.kind === 'purchase_detail';
   useEffect(() => {
     if (!person || !activeOrganisation || !overviewNeeded) return;
     let alive = true;
@@ -697,7 +903,11 @@ export function PortalApp() {
     setResolveError('');
     setResolveResult(null);
     void getPortalPaymentStatus(statusReference, token)
-      .then((data) => { if (alive) setPaymentStatus(data); })
+      .then((data) => {
+        if (!alive) return;
+        setPaymentStatus(data);
+        if (data.status === 'confirmed') invalidateCreditCaches();
+      })
       .catch((err) => { if (alive) applyRequestError(err, setStatusError); })
       .finally(() => { if (alive) setStatusLoading(false); });
     return () => { alive = false; };
@@ -722,6 +932,7 @@ export function PortalApp() {
         .then((data) => {
           if (!alive) return;
           setPaymentStatus(data);
+          if (data.status === 'confirmed') invalidateCreditCaches();
           if (!isPaymentInFlight(data.status)) clearInterval(timer);
         })
         .catch(() => { /* manual refresh remains available */ });
@@ -855,6 +1066,136 @@ export function PortalApp() {
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [person, activeOrganisation, token, view, accessKey]);
+
+  useEffect(() => {
+    if (!person || !activeOrganisation || view.kind !== 'products') return;
+    let alive = true;
+    setProducts([]);
+    setProductsNextCursor(null);
+    setProductsLoading(true);
+    setProductsLoaded(false);
+    setProductsError('');
+    setProductsMoreError('');
+    void listPortalProducts({ limit: PRODUCTS_PAGE_SIZE }, token)
+      .then((page) => {
+        if (!alive) return;
+        setProducts(page.items);
+        setProductsNextCursor(page.nextCursor);
+      })
+      .catch((err) => { if (alive) applyRequestError(err, setProductsError); })
+      .finally(() => {
+        if (!alive) return;
+        setProductsLoading(false);
+        setProductsLoaded(true);
+      });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [person, activeOrganisation, token, view.kind, productsKey]);
+
+  const productDetailId = view.kind === 'product' ? view.productId : null;
+  useEffect(() => {
+    if (!person || !activeOrganisation || productDetailId === null) return;
+    let alive = true;
+    setProductDetail(null);
+    setProductLoading(true);
+    setProductError('');
+    void getPortalProduct(productDetailId, token)
+      .then((product) => { if (alive) setProductDetail(product); })
+      .catch((err) => {
+        if (!alive) return;
+        if (err instanceof PortalApiError && err.code === 'PRODUCT_NOT_FOUND') {
+          setProductError('This product is no longer available to buy. It may have been removed from the shop.');
+        } else {
+          applyRequestError(err, setProductError);
+        }
+      })
+      .finally(() => { if (alive) setProductLoading(false); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [person, activeOrganisation, token, productDetailId, productKey]);
+
+  useEffect(() => {
+    if (view.kind !== 'purchase_checkout' || !overview) return;
+    const primary = overview.beneficiaries.filter((beneficiary) => beneficiary.accessProfile === 'primary_financial');
+    if (checkoutBeneficiaryId !== null && primary.some((beneficiary) => beneficiary.beneficiaryId === checkoutBeneficiaryId)) return;
+    setCheckoutBeneficiaryId(primary.length === 1 ? primary[0].beneficiaryId : null);
+  }, [view, overview, checkoutBeneficiaryId]);
+
+  const checkoutCreditBeneficiaryId = view.kind === 'purchase_checkout' ? checkoutBeneficiaryId : null;
+  useEffect(() => {
+    if (!person || !activeOrganisation || checkoutCreditBeneficiaryId === null) return;
+    let alive = true;
+    setCheckoutCredit(null);
+    setCheckoutCreditError(false);
+    void getPortalCreditBalances(checkoutCreditBeneficiaryId, token)
+      .then((data) => { if (alive) setCheckoutCredit({ beneficiaryId: checkoutCreditBeneficiaryId, balances: data }); })
+      .catch(() => { if (alive) setCheckoutCreditError(true); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [person, activeOrganisation, token, checkoutCreditBeneficiaryId, checkoutCreditKey]);
+
+  useEffect(() => {
+    if (!person || !activeOrganisation || view.kind !== 'purchases') return;
+    let alive = true;
+    setPurchases([]);
+    setPurchasesNextCursor(null);
+    setPurchasesLoading(true);
+    setPurchasesLoaded(false);
+    setPurchasesError('');
+    setPurchasesMoreError('');
+    void listPortalPurchases({ limit: PURCHASES_PAGE_SIZE }, token)
+      .then((page) => {
+        if (!alive) return;
+        setPurchases(page.items);
+        setPurchasesNextCursor(page.nextCursor);
+      })
+      .catch((err) => { if (alive) applyRequestError(err, setPurchasesError); })
+      .finally(() => {
+        if (!alive) return;
+        setPurchasesLoading(false);
+        setPurchasesLoaded(true);
+      });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [person, activeOrganisation, token, view.kind, purchasesKey]);
+
+  const purchaseDetailId = view.kind === 'purchase_detail' ? view.purchaseOrderId : null;
+  useEffect(() => {
+    if (!person || !activeOrganisation || purchaseDetailId === null) return;
+    const initialOrder = view.kind === 'purchase_detail' ? view.initialOrder ?? null : null;
+    let alive = true;
+    setPurchaseDetail(initialOrder);
+    setPurchaseDetailLoading(initialOrder === null);
+    setPurchaseDetailError('');
+    setPurchaseActionError('');
+    setPurchaseActionNotice(null);
+    setPurchaseTerminal('');
+    void getPortalPurchase(purchaseDetailId, token)
+      .then((order) => {
+        if (!alive) return;
+        setPurchaseDetail(order);
+        if (isPurchasePaid(order)) {
+          invalidateCreditCaches();
+          setPendingPurchase((current) => (current && current.purchaseOrderId === purchaseDetailId ? null : current));
+          clearPendingPurchase();
+        }
+      })
+      .catch((err) => {
+        if (!alive) return;
+        if (err instanceof PortalApiError && err.code === 'PORTAL_ORGANISATION_REQUIRED') {
+          applyRequestError(err, setPurchaseDetailError);
+        } else if (err instanceof PortalApiError && err.status === 401) {
+          applyRequestError(err, setPurchaseDetailError);
+        } else if (err instanceof PortalApiError && err.status === 404) {
+          setPurchaseDetailError(err.message || 'This purchase could not be found.');
+        } else {
+          applyRequestError(err, setPurchaseDetailError);
+        }
+      })
+      .finally(() => { if (alive) setPurchaseDetailLoading(false); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [person, activeOrganisation, token, purchaseDetailId, purchaseDetailKey]);
 
   // A link can point straight at the payment or funding forms; send contacts without payment
   // access back to the read-only record they came from.
@@ -1020,6 +1361,10 @@ export function PortalApp() {
     setPaymentError('');
     setPaymentCredit(null);
     setPaymentCreditError(false);
+    // Always review against fresh obligation figures (outstanding, credit allocated, active holds).
+    setObligationDetail(null);
+    setObligationKey((key) => key + 1);
+    setPaymentCreditKey((key) => key + 1);
     setView({ kind: 'payment_amount', obligationId: obligationIdToPay, back });
   }
 
@@ -1064,6 +1409,15 @@ export function PortalApp() {
       setHandoffError('');
       setView({ kind: 'payment_handoff', checkout, obligation });
     } catch (err) {
+      if (err instanceof PortalApiError && err.code === 'ALLOCATION_EXCEEDS_BALANCE') {
+        setPaymentError(
+          'Your available advance credit changed while you were reviewing this payment — an active hold now reduces what can be applied. We refreshed the fee and your credit balances; review the amount you want to use. Nothing was paid.',
+        );
+        setObligationDetail(null);
+        setObligationKey((key) => key + 1);
+        setPaymentCreditKey((key) => key + 1);
+        return;
+      }
       applyRequestError(err, setPaymentError);
     } finally {
       setPaymentBusy(false);
@@ -1113,7 +1467,9 @@ export function PortalApp() {
     setStatusRefreshing(true);
     setStatusError('');
     try {
-      setPaymentStatus(await getPortalPaymentStatus(statusReference, token));
+      const data = await getPortalPaymentStatus(statusReference, token);
+      setPaymentStatus(data);
+      if (data.status === 'confirmed') invalidateCreditCaches();
     } catch (err) {
       applyRequestError(err, setStatusError);
     } finally {
@@ -1282,6 +1638,275 @@ export function PortalApp() {
       applyRequestError(err, setCreditHistoryMoreError);
     } finally {
       setCreditHistoryMoreLoading(false);
+    }
+  }
+
+  const primaryBeneficiaries = useMemo(
+    () =>
+      (overview?.beneficiaries ?? [])
+        .filter((beneficiary) => beneficiary.accessProfile === 'primary_financial')
+        .map((beneficiary) => ({ id: beneficiary.beneficiaryId, firstName: beneficiary.firstName, lastName: beneficiary.lastName })),
+    [overview],
+  );
+
+  const cartItemCount = useMemo(() => cart.reduce((total, line) => total + line.quantity, 0), [cart]);
+  const cartTotalLabel = useMemo(() => {
+    const currency = cartCurrency(cart);
+    const subtotal = cartSubtotalMinor(cart, currency);
+    return subtotal !== null && currency !== null ? formatAmount(subtotal, currency) : null;
+  }, [cart]);
+
+  function addToCart(product: PortalProduct, quantity: number) {
+    const safeQuantity = Math.min(MAX_ITEM_QUANTITY, Math.max(1, Math.trunc(quantity)));
+    setCart((current) => {
+      const existing = current.find((line) => line.product.id === product.id);
+      if (existing) {
+        return current.map((line) =>
+          line.product.id === product.id
+            ? { ...line, product, quantity: Math.min(MAX_ITEM_QUANTITY, line.quantity + safeQuantity) }
+            : line,
+        );
+      }
+      return [...current, { product, quantity: safeQuantity }];
+    });
+  }
+
+  function setCartQuantity(productId: number, quantity: number) {
+    const safeQuantity = Math.min(MAX_ITEM_QUANTITY, Math.max(1, Math.trunc(quantity)));
+    setCart((current) =>
+      current.map((line) => (line.product.id === productId ? { ...line, quantity: safeQuantity } : line)),
+    );
+  }
+
+  function removeFromCart(productId: number) {
+    setCart((current) => current.filter((line) => line.product.id !== productId));
+  }
+
+  function openCheckout(back: ReturnTarget = shopBack()) {
+    setPurchaseError('');
+    const primary = (overview?.beneficiaries ?? []).filter((beneficiary) => beneficiary.accessProfile === 'primary_financial');
+    setCheckoutBeneficiaryId((current) => {
+      if (current !== null && primary.some((beneficiary) => beneficiary.beneficiaryId === current)) return current;
+      return primary.length === 1 ? primary[0].beneficiaryId : null;
+    });
+    setView({ kind: 'purchase_checkout', back });
+  }
+
+  async function loadMoreProducts() {
+    if (productsMoreLoading || productsNextCursor === null) return;
+    setProductsMoreLoading(true);
+    setProductsMoreError('');
+    try {
+      const page = await listPortalProducts({ limit: PRODUCTS_PAGE_SIZE, cursor: productsNextCursor }, token);
+      setProducts((current) => {
+        const seen = new Set(current.map((product) => product.id));
+        return [...current, ...page.items.filter((product) => !seen.has(product.id))];
+      });
+      setProductsNextCursor(page.nextCursor);
+    } catch (err) {
+      applyRequestError(err, setProductsMoreError);
+    } finally {
+      setProductsMoreLoading(false);
+    }
+  }
+
+  async function loadMorePurchases() {
+    if (purchasesMoreLoading || purchasesNextCursor === null) return;
+    setPurchasesMoreLoading(true);
+    setPurchasesMoreError('');
+    try {
+      const page = await listPortalPurchases({ limit: PURCHASES_PAGE_SIZE, cursor: purchasesNextCursor }, token);
+      setPurchases((current) => {
+        const seen = new Set(current.map((order) => order.id));
+        return [...current, ...page.items.filter((order) => !seen.has(order.id))];
+      });
+      setPurchasesNextCursor(page.nextCursor);
+    } catch (err) {
+      applyRequestError(err, setPurchasesMoreError);
+    } finally {
+      setPurchasesMoreLoading(false);
+    }
+  }
+
+  async function handleSubmitPurchase(submission: { beneficiaryId: number; creditAmountMinor?: string }) {
+    if (view.kind !== 'purchase_checkout') return;
+    if (cart.length === 0) {
+      setPurchaseError('Your cart is empty. Add a product from the shop to continue.');
+      return;
+    }
+    const lines = cart;
+    const base = {
+      beneficiaryId: submission.beneficiaryId,
+      items: lines.map((line) => ({ productId: line.product.id, quantity: line.quantity })),
+      ...(submission.creditAmountMinor ? { creditAmountMinor: submission.creditAmountMinor } : {}),
+    };
+    const signature = purchaseSignature(base);
+    const idempotencyKey = keyFor(purchaseKeysRef.current, signature);
+    if (!isValidIdempotencyKey(idempotencyKey)) {
+      setPurchaseError('We could not start a safe payment request. Reload the page and try again.');
+      return;
+    }
+    const request: PortalPurchaseRequest = { ...base, idempotencyKey };
+    setPurchaseBusy(true);
+    setPurchaseError('');
+    try {
+      const result = await createPortalPurchase(request, token);
+      const order = result.order;
+      if (order.id === null) {
+        throw new Error('The payment service did not return an order reference. Check your purchase history before trying again.');
+      }
+      purchaseKeysRef.current.delete(signature);
+
+      if (isPurchasePaid(order)) {
+        clearPendingPurchase();
+        setPendingPurchase(null);
+        invalidateCreditCaches();
+        setCart([]);
+        setView({ kind: 'purchase_detail', purchaseOrderId: order.id, back: purchaseDetailBack(), initialOrder: order });
+        return;
+      }
+
+      const providerReference = result.providerReference ?? order.providerReference;
+      const checkoutUrl = result.checkoutUrl ?? order.checkoutUrl;
+      if (providerReference !== null) {
+        const pending: PortalPendingPurchase = { purchaseOrderId: order.id, providerReference, request, lines };
+        savePendingPurchase(pending);
+        setPendingPurchase(pending);
+      }
+      // A pending order can hold general advance credit, so cached balances are no longer fresh.
+      invalidateCreditCaches();
+      setPurchaseHandoffError('');
+      setView({ kind: 'purchase_handoff', order, request, checkoutUrl, providerReference });
+    } catch (err) {
+      if (err instanceof PortalApiError && err.code === 'PURCHASE_PAYMENT_TERMINAL') {
+        purchaseKeysRef.current.delete(signature);
+        setPurchaseError(
+          'The payment provider did not complete the previous payment for this order. The earlier order stays pending and will not be marked as paid. Continue again to start a new order with a new payment request.',
+        );
+      } else if (err instanceof PortalApiError && err.code === 'ALLOCATION_EXCEEDS_BALANCE') {
+        setPurchaseError(
+          'Your available advance credit changed while you were reviewing this purchase — an active hold now reduces what can be used. We refreshed your credit balances; review the credit amount you want to apply. No order was created.',
+        );
+        invalidateCreditCaches();
+      } else if (err instanceof PortalApiError && err.code === 'PRODUCT_NOT_FOUND') {
+        setPurchaseError('One of the items in your cart is no longer available to buy. Remove it and refresh the shop before trying again.');
+        setProductsKey((key) => key + 1);
+      } else {
+        applyRequestError(err, setPurchaseError);
+      }
+    } finally {
+      setPurchaseBusy(false);
+    }
+  }
+
+  function openPurchaseFromHandoff() {
+    if (view.kind !== 'purchase_handoff' || view.order.id === null) return;
+    setView({ kind: 'purchase_detail', purchaseOrderId: view.order.id, back: purchaseDetailBack(), initialOrder: view.order });
+  }
+
+  async function refreshPurchaseDetail(purchaseOrderId: number, silent = false) {
+    if (!silent) setPurchaseRefreshing(true);
+    setPurchaseActionError('');
+    const wasPending = purchaseDetail !== null && purchaseDetail.id === purchaseOrderId && !isPurchasePaid(purchaseDetail);
+    try {
+      const order = await getPortalPurchase(purchaseOrderId, token);
+      setPurchaseDetail(order);
+      if (isPurchasePaid(order)) {
+        invalidateCreditCaches();
+        if (wasPending) setCart([]);
+        if (!silent) setPurchaseActionNotice('Payment confirmed. The receipt below is up to date.');
+        setPendingPurchase((current) => (current && current.purchaseOrderId === purchaseOrderId ? null : current));
+        clearPendingPurchase();
+      } else if (!silent) {
+        setPurchaseActionNotice('We checked this order. The payment is still not confirmed — do not pay twice.');
+      }
+    } catch (err) {
+      if (err instanceof PortalApiError && err.status === 404 && err.code !== 'PORTAL_ORGANISATION_REQUIRED') {
+        setPurchaseActionError(err.message || 'This purchase could not be found.');
+      } else {
+        applyRequestError(err, setPurchaseActionError);
+      }
+    } finally {
+      if (!silent) setPurchaseRefreshing(false);
+    }
+  }
+
+  async function verifyPendingPurchase() {
+    if (view.kind !== 'purchase_detail') return;
+    const pending = pendingPurchase && pendingPurchase.purchaseOrderId === view.purchaseOrderId ? pendingPurchase : null;
+    if (!pending) {
+      setPurchaseActionError('This order cannot be verified from here. Refresh its status instead.');
+      return;
+    }
+    if (!isValidIdempotencyKey(pending.request.idempotencyKey)) {
+      setPurchaseActionError('This order cannot be verified from this browser. Refresh its status instead.');
+      return;
+    }
+    const signature = purchaseSignature(pending.request);
+    setPurchaseVerifying(true);
+    setPurchaseActionError('');
+    setPurchaseActionNotice(null);
+    setPurchaseTerminal('');
+    try {
+      const result = await createPortalPurchase(pending.request, token);
+      const order = result.order;
+      if (isPurchasePaid(order)) {
+        purchaseKeysRef.current.delete(signature);
+        clearPendingPurchase();
+        setPendingPurchase(null);
+        invalidateCreditCaches();
+        setCart([]);
+        setPurchaseDetail(order);
+        if (result.alreadyReconciled) {
+          setPurchaseActionNotice('This payment was already confirmed. The same receipt is shown below.');
+        } else {
+          setPurchaseActionNotice('Payment confirmed. Your receipt is below.');
+        }
+        return;
+      }
+      if (order.id !== null && order.status !== null) setPurchaseDetail(order);
+      setPurchaseActionNotice(
+        result.alreadyReconciled
+          ? 'This payment was already checked. It is still not confirmed — do not pay twice.'
+          : 'We checked this order with the payment provider. The payment is still not confirmed. Do not pay twice — check again shortly.',
+      );
+      await refreshPurchaseDetail(view.purchaseOrderId, true);
+    } catch (err) {
+      if (err instanceof PortalApiError && err.code === 'PURCHASE_PAYMENT_TERMINAL') {
+        purchaseKeysRef.current.delete(signature);
+        await refreshPurchaseDetail(view.purchaseOrderId, true);
+        setPurchaseTerminal(
+          'The payment provider declined or did not complete this payment. This order remains pending and will not be marked as paid. Start a new order to try again.',
+        );
+      } else if (err instanceof PortalApiError && err.code === 'ALLOCATION_EXCEEDS_BALANCE') {
+        invalidateCreditCaches();
+        setCheckoutCreditKey((key) => key + 1);
+        await refreshPurchaseDetail(view.purchaseOrderId, true);
+        setPurchaseActionError(
+          'Your available advance credit changed while this order was pending — an active hold now reduces what can be used. We refreshed the order and your credit balances. Nothing extra was charged.',
+        );
+      } else {
+        applyRequestError(err, setPurchaseActionError);
+      }
+    } finally {
+      setPurchaseVerifying(false);
+    }
+  }
+
+  function startNewOrderFromPending() {
+    const pending = pendingPurchase;
+    setPurchaseTerminal('');
+    setPurchaseActionError('');
+    setPurchaseActionNotice(null);
+    setPurchaseError('');
+    setPendingPurchase(null);
+    clearPendingPurchase();
+    if (pending && pending.lines.length > 0) {
+      setCart(pending.lines.map((line) => ({ product: line.product, quantity: Math.min(MAX_ITEM_QUANTITY, line.quantity) })));
+      setCheckoutBeneficiaryId(pending.request.beneficiaryId);
+      setView({ kind: 'purchase_checkout', back: shopBack() });
+    } else {
+      setView({ kind: 'products' });
     }
   }
 
@@ -1476,7 +2101,11 @@ export function PortalApp() {
         ? 'transactions'
         : view.kind === 'credit_overview' || view.kind === 'credit_account' || view.kind === 'credit_fund' || view.kind === 'credit_review' || view.kind === 'credit_handoff' || (view.kind === 'payment_status' && view.purpose === 'credit')
           ? 'credit'
-          : 'overview';
+          : view.kind === 'products' || view.kind === 'product' || view.kind === 'purchase_checkout' || view.kind === 'purchase_handoff'
+            ? 'shop'
+            : view.kind === 'purchases' || view.kind === 'purchase_detail'
+              ? 'purchases'
+              : 'overview';
 
   const handleSidebarNavigate = (id: string) => {
     if (id === 'logout') { void handleLogout(); return; }
@@ -1484,6 +2113,8 @@ export function PortalApp() {
     else if (id === 'beneficiaries') setView({ kind: 'directory' });
     else if (id === 'transactions') setView({ kind: 'transactions' });
     else if (id === 'credit') setView({ kind: 'credit_overview' });
+    else if (id === 'shop') setView({ kind: 'products' });
+    else if (id === 'purchases') setView({ kind: 'purchases' });
     else if (id === 'access') setView({ kind: 'access' });
   };
 
@@ -1865,6 +2496,224 @@ export function PortalApp() {
         );
       }
 
+      case 'products': {
+        if (!overview && overviewLoading) return <LoadingCard label="Loading shop" rows={3} />;
+        if (overviewError && !overview) {
+          return <ErrorNotice title="Shop could not be loaded" message={overviewError} onRetry={() => setOverviewKey((key) => key + 1)} />;
+        }
+        if (!overview) return <LoadingCard label="Loading shop" rows={3} />;
+        if (!hasPrimaryBeneficiary) {
+          return (
+            <PermissionNotice title="Purchasing is not available for this access">
+              Your access shows balances and obligations only. Only a primary financial contact can buy products. Ask your organisation
+              to review your access if you need to make purchases.
+            </PermissionNotice>
+          );
+        }
+        if (!productsLoaded) return <LoadingCard label="Loading shop" rows={3} />;
+        if (productsError) {
+          return <ErrorNotice title="Shop could not be loaded" message={productsError} onRetry={() => setProductsKey((key) => key + 1)} />;
+        }
+        return (
+          <ProductCataloguePage
+            products={products}
+            nextCursor={productsNextCursor}
+            loadingMore={productsMoreLoading}
+            loadMoreError={productsMoreError}
+            cartCount={cartItemCount}
+            cartTotalLabel={cartTotalLabel}
+            onRetryLoadMore={() => void loadMoreProducts()}
+            onLoadMore={() => void loadMoreProducts()}
+            onOpenProduct={(productId) => setView({ kind: 'product', productId, back: shopBack() })}
+            onOpenCheckout={() => openCheckout()}
+            onOpenPurchases={() => setView({ kind: 'purchases' })}
+          />
+        );
+      }
+
+      case 'product': {
+        if (!overview && overviewLoading) return <LoadingCard label="Loading product" rows={2} />;
+        if (overviewError && !overview) {
+          return <ErrorNotice title="Product could not be loaded" message={overviewError} onRetry={() => setOverviewKey((key) => key + 1)} />;
+        }
+        if (!overview) return <LoadingCard label="Loading product" rows={2} />;
+        if (!hasPrimaryBeneficiary) {
+          return (
+            <PermissionNotice title="Purchasing is not available for this access" back={{ label: view.back.label, onClick: () => setView(view.back.view) }}>
+              Your access shows balances and obligations only. Only a primary financial contact can buy products.
+            </PermissionNotice>
+          );
+        }
+        if (productLoading && !productDetail) return <LoadingCard label="Loading product" rows={2} />;
+        if (productError) {
+          return (
+            <div className="flex flex-col gap-5">
+              <button
+                type="button"
+                onClick={() => setView(view.back.view)}
+                className="inline-flex w-fit items-center gap-1.5 rounded-control px-1 py-1 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:text-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                ← {view.back.label}
+              </button>
+              <ErrorNotice title="Product could not be loaded" message={productError} onRetry={() => setProductKey((key) => key + 1)} />
+            </div>
+          );
+        }
+        if (!productDetail || productDetail.id !== view.productId) return <LoadingCard label="Loading product" rows={2} />;
+        const cartQuantity = cart.find((line) => line.product.id === view.productId)?.quantity ?? 0;
+        return (
+          <ProductDetailPage
+            product={productDetail}
+            cartQuantity={cartQuantity}
+            cartCount={cartItemCount}
+            onAddToCart={(quantity) => addToCart(productDetail, quantity)}
+            onBuyNow={(quantity) => {
+              addToCart(productDetail, quantity);
+              openCheckout(view.back);
+            }}
+            onOpenCheckout={() => openCheckout(view.back)}
+            onBack={() => setView(view.back.view)}
+          />
+        );
+      }
+
+      case 'purchase_checkout': {
+        if (!overview && overviewLoading) return <LoadingCard label="Loading your cart" rows={2} />;
+        if (overviewError && !overview) {
+          return <ErrorNotice title="Your cart could not be loaded" message={overviewError} onRetry={() => setOverviewKey((key) => key + 1)} />;
+        }
+        if (!overview) return <LoadingCard label="Loading your cart" rows={2} />;
+        if (!hasPrimaryBeneficiary) {
+          return (
+            <PermissionNotice title="Purchasing is not available for this access" back={{ label: view.back.label, onClick: () => setView(view.back.view) }}>
+              Your access shows balances and obligations only. Only a primary financial contact can buy products. Ask your organisation to
+              review your access if you need to make purchases.
+            </PermissionNotice>
+          );
+        }
+        return (
+          <PurchaseCheckoutPage
+            lines={cart}
+            beneficiaries={primaryBeneficiaries}
+            beneficiaryId={checkoutBeneficiaryId}
+            onBeneficiaryChange={(beneficiaryId) => {
+              setPurchaseError('');
+              setCheckoutBeneficiaryId(beneficiaryId);
+            }}
+            creditBalances={checkoutCredit && checkoutCredit.beneficiaryId === checkoutBeneficiaryId ? checkoutCredit.balances : null}
+            creditError={checkoutCreditError}
+            onRetryCredit={() => setCheckoutCreditKey((key) => key + 1)}
+            busy={purchaseBusy}
+            error={purchaseError}
+            onQuantityChange={setCartQuantity}
+            onRemove={removeFromCart}
+            onContinueShopping={() => setView({ kind: 'products' })}
+            onBack={() => setView(view.back.view)}
+            onSubmit={(submission) => void handleSubmitPurchase(submission)}
+          />
+        );
+      }
+
+      case 'purchase_handoff':
+        return (
+          <PurchaseHandoffPage
+            order={view.order}
+            checkoutUrl={view.checkoutUrl}
+            providerReference={view.providerReference}
+            error={purchaseHandoffError}
+            onContinue={(checkoutUrl) => redirectToProvider(checkoutUrl, setPurchaseHandoffError)}
+            onCheckStatus={view.order.id !== null ? openPurchaseFromHandoff : undefined}
+            onOpenHistory={() => setView({ kind: 'purchases' })}
+          />
+        );
+
+      case 'purchases': {
+        if (!overview && overviewLoading) return <LoadingCard label="Loading purchases" rows={3} />;
+        if (overviewError && !overview) {
+          return <ErrorNotice title="Purchases could not be loaded" message={overviewError} onRetry={() => setOverviewKey((key) => key + 1)} />;
+        }
+        if (!overview) return <LoadingCard label="Loading purchases" rows={3} />;
+        if (!hasPrimaryBeneficiary) {
+          return (
+            <PermissionNotice title="Purchases are not available for this access">
+              Your access shows balances and obligations only. Only a primary financial contact can see purchases.
+            </PermissionNotice>
+          );
+        }
+        if (purchasesLoading && !purchasesLoaded) return <LoadingCard label="Loading purchases" rows={3} />;
+        if (purchasesError) {
+          return <ErrorNotice title="Purchases could not be loaded" message={purchasesError} onRetry={() => setPurchasesKey((key) => key + 1)} />;
+        }
+        return (
+          <PurchaseHistoryPage
+            purchases={purchases}
+            nextCursor={purchasesNextCursor}
+            loadingMore={purchasesMoreLoading}
+            loadMoreError={purchasesMoreError}
+            onOpenPurchase={(purchaseOrderId) =>
+              setView({ kind: 'purchase_detail', purchaseOrderId, back: purchaseDetailBack() })
+            }
+            onLoadMore={() => void loadMorePurchases()}
+            onRetryLoadMore={() => void loadMorePurchases()}
+            onShop={() => setView({ kind: 'products' })}
+          />
+        );
+      }
+
+      case 'purchase_detail': {
+        if (!overview && overviewLoading) return <LoadingCard label="Loading purchase" rows={2} />;
+        if (overviewError && !overview) {
+          return <ErrorNotice title="Purchase could not be loaded" message={overviewError} onRetry={() => setOverviewKey((key) => key + 1)} />;
+        }
+        if (!overview) return <LoadingCard label="Loading purchase" rows={2} />;
+        if (!hasPrimaryBeneficiary) {
+          return (
+            <PermissionNotice title="Purchases are not available for this access" back={{ label: view.back.label, onClick: () => setView(view.back.view) }}>
+              Your access shows balances and obligations only. Only a primary financial contact can see purchases.
+            </PermissionNotice>
+          );
+        }
+        const order = purchaseDetail && purchaseDetail.id === view.purchaseOrderId ? purchaseDetail : null;
+        if (!order) {
+          if (purchaseDetailError) {
+            return (
+              <div className="flex flex-col gap-5">
+                <button
+                  type="button"
+                  onClick={() => setView(view.back.view)}
+                  className="inline-flex w-fit items-center gap-1.5 rounded-control px-1 py-1 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:text-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  ← {view.back.label}
+                </button>
+                <ErrorNotice
+                  title="Purchase could not be loaded"
+                  message={purchaseDetailError}
+                  onRetry={() => setPurchaseDetailKey((key) => key + 1)}
+                />
+              </div>
+            );
+          }
+          return <LoadingCard label="Loading purchase" rows={2} />;
+        }
+        const pending = pendingPurchase && pendingPurchase.purchaseOrderId === view.purchaseOrderId ? pendingPurchase : null;
+        return (
+          <PurchaseDetailPage
+            order={order}
+            refreshing={purchaseRefreshing}
+            verifying={purchaseVerifying}
+            error={purchaseDetailError || purchaseActionError}
+            notice={purchaseActionNotice}
+            terminal={purchaseTerminal}
+            canVerify={pending !== null && !isPurchasePaid(order)}
+            onRefresh={() => void refreshPurchaseDetail(view.purchaseOrderId)}
+            onVerify={() => void verifyPendingPurchase()}
+            onContinuePayment={(checkoutUrl) => redirectToProvider(checkoutUrl, setPurchaseActionError)}
+            onStartNewOrder={pending ? startNewOrderFromPending : undefined}
+            back={{ label: view.back.label, onClick: () => setView(view.back.view) }}
+          />
+        );
+      }
+
       case 'access':
         return (
           <AccessPage
@@ -1882,7 +2731,13 @@ export function PortalApp() {
 
   return (
     <div className="min-h-screen bg-canvas">
-      <Sidebar activeView={sidebarView} onNavigate={handleSidebarNavigate} organisationName={activeOrganisation?.name} showPayments={canViewPrimaryFinancialData} />
+      <Sidebar
+        activeView={sidebarView}
+        onNavigate={handleSidebarNavigate}
+        organisationName={activeOrganisation?.name}
+        showPayments={canViewPrimaryFinancialData}
+        showPurchasing={hasPrimaryBeneficiary}
+      />
       <div className="md:pl-64">
         <TopNavBar
           activeOrganisation={activeOrganisation}
@@ -1899,7 +2754,7 @@ export function PortalApp() {
           {sessionError && (
             <Notice tone="danger" role="alert" className="mb-5">{sessionError}</Notice>
           )}
-          {renderView()}
+          {callbackResolving ? <LoadingCard label="Checking your payment" rows={2} /> : renderView()}
         </main>
       </div>
 
@@ -1907,7 +2762,9 @@ export function PortalApp() {
         <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
           <div className="mx-auto flex max-w-lg items-stretch justify-around px-2">
             <MobileNavBtn icon={<Home className="h-[18px] w-[18px]" />} label="Overview" active={sidebarView === 'overview'} onClick={() => setView({ kind: 'overview' })} />
-            <MobileNavBtn icon={<Users className="h-[18px] w-[18px]" />} label="Beneficiaries" active={sidebarView === 'beneficiaries'} onClick={() => setView({ kind: 'directory' })} />
+            {hasPrimaryBeneficiary && (
+              <MobileNavBtn icon={<ShoppingBag className="h-[18px] w-[18px]" />} label="Shop" active={sidebarView === 'shop' || sidebarView === 'purchases'} onClick={() => setView({ kind: 'products' })} />
+            )}
             {canViewPrimaryFinancialData && (
               <MobileNavBtn icon={<Receipt className="h-[18px] w-[18px]" />} label="Payments" active={sidebarView === 'transactions'} onClick={() => setView({ kind: 'transactions' })} />
             )}
